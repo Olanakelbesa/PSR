@@ -9,9 +9,16 @@ export interface ContactUsMessage {
   subject: string;
   message: string;
   attachment?: string | null;
-  created_at: string;
+  createdAt?: string;
+  created_at?: string;
+  is_read?: boolean;
+  isRead?: boolean;
+  read_at?: string | null;
+  readAt?: string | null;
   responded: boolean;
+  respondedAt?: string | null;
   responded_at?: string | null;
+  respondedBy?: number | null;
   responded_by?: number | null;
 }
 
@@ -23,11 +30,14 @@ export interface ContactUsFormInput {
   message: string;
   attachment?: File | null;
   responded?: boolean;
+  is_read?: boolean;
+  isRead?: boolean;
 }
 
 type ContactUsListResponse = {
   data?: ContactUsMessage[];
   results?: ContactUsMessage[];
+  success?: boolean;
 };
 
 function unwrapContactData<T>(payload: unknown): T {
@@ -94,25 +104,31 @@ export async function createContactUsMessage(input: ContactUsFormInput) {
 
 export async function updateContactUsMessage(
   id: string | number,
-  input: Partial<ContactUsFormInput>,
+  input: Partial<ContactUsFormInput> & { responded?: boolean; is_read?: boolean; isRead?: boolean },
 ) {
-  const formData = new FormData();
+  let body: FormData | (Partial<ContactUsFormInput> & { responded?: boolean; is_read?: boolean; isRead?: boolean });
 
-  if (input.name) formData.append("name", input.name);
-  if (input.email) formData.append("email", input.email);
-  if (input.phone !== undefined && input.phone !== null) {
-    formData.append("phone", input.phone);
-  }
-  if (input.subject) formData.append("subject", input.subject);
-  if (input.message) formData.append("message", input.message);
-  if (input.attachment) formData.append("attachment", input.attachment);
-  if (typeof input.responded === "boolean") {
-    formData.append("responded", String(input.responded));
+  if (input.attachment instanceof File) {
+    const formData = new FormData();
+    if (input.name) formData.append("name", input.name);
+    if (input.email) formData.append("email", input.email);
+    if (input.phone !== undefined && input.phone !== null) {
+      formData.append("phone", input.phone);
+    }
+    if (input.subject) formData.append("subject", input.subject);
+    if (input.message) formData.append("message", input.message);
+    formData.append("attachment", input.attachment);
+    if (typeof input.responded === "boolean") {
+      formData.append("responded", String(input.responded));
+    }
+    body = formData;
+  } else {
+    body = input;
   }
 
   const { data } = await apiClient.patch(
     API_ENDPOINTS.CONTACT_US.UPDATE(id),
-    formData,
+    body,
   );
 
   return unwrapContactData<ContactUsMessage>(data);

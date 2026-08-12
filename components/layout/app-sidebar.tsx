@@ -34,6 +34,7 @@ import {
   Database,
   Award,
   Paperclip,
+  Mail,
 } from "lucide-react";
 
 import {
@@ -369,6 +370,12 @@ export const navigationGroups: NavGroup[] = [
         permissions: [PERMISSIONS.SETTING_VIEW_ORGANIZATION],
       },
       {
+        label: "Contact Messages",
+        href: "/contact-messages",
+        icon: Mail,
+        permissions: [PERMISSIONS.CONTACT_US_VIEW],
+      },
+      {
         label: "Settings",
         icon: Settings,
         permissions: [...PERMISSION_GROUPS.SETTINGS_ACCESS],
@@ -386,6 +393,7 @@ export const navigationGroups: NavGroup[] = [
             permissions: [...PERMISSION_GROUPS.USER_MANAGEMENT],
             matchPrefixes: ["/users"],
           },
+
           {
             label: "System Health",
             href: "/settings/system-health",
@@ -577,8 +585,8 @@ export function AppSidebar() {
                     const Icon = item.icon;
                     const validSubItems = item.subItems
                       ? item.subItems.filter((sub) =>
-                          hasAccess(sub.permissions),
-                        )
+                        hasAccess(sub.permissions),
+                      )
                       : undefined;
 
                     // If it is a parent with sub-items, but no sub-items are accessible, hide the parent
@@ -603,11 +611,10 @@ export function AppSidebar() {
 
                       const parentButtonClassName = `
                               h-10 px-3 rounded-lg transition-all duration-200 flex items-center gap-3 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0
-                              ${
-                                parentActive
-                                  ? "bg-primary text-primary-foreground font-medium shadow-md"
-                                  : "hover:bg-sidebar-accent text-sidebar-foreground/80 hover:text-sidebar-foreground"
-                              }
+                              ${parentActive
+                          ? "bg-primary text-primary-foreground font-medium shadow-md"
+                          : "hover:bg-sidebar-accent text-sidebar-foreground/80 hover:text-sidebar-foreground"
+                        }
                             `;
 
                       if (isCollapsed) {
@@ -736,7 +743,7 @@ export function AppSidebar() {
 
                     const isActive = item.href
                       ? pathname === item.href ||
-                        pathname.startsWith(item.href + "/")
+                      pathname.startsWith(item.href + "/")
                       : false;
 
                     return (
@@ -747,10 +754,9 @@ export function AppSidebar() {
                           tooltip={item.label}
                           className={`
                             h-10 px-3 rounded-lg transition-all duration-200
-                            ${
-                              isActive
-                                ? "bg-primary text-primary-foreground font-medium shadow-md"
-                                : "hover:bg-sidebar-accent text-sidebar-foreground/80 hover:text-sidebar-foreground"
+                            ${isActive
+                              ? "bg-primary text-primary-foreground font-medium shadow-md"
+                              : "hover:bg-sidebar-accent text-sidebar-foreground/80 hover:text-sidebar-foreground"
                             }
                           `}
                         >

@@ -6,17 +6,19 @@ import {
   BookOpen,
   Building2,
   Calendar,
-  ChevronDown,
   Download,
+  Eye,
   FileText,
   Globe,
   Library,
   Lock,
+  Maximize2,
   Microscope,
   Search,
+  Sparkles,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,10 +28,10 @@ import {
   useUnifiedSearch,
   type SearchResultItem,
 } from "@/lib/queries/search";
-import { extractFileName, resolveFileUrl } from "@/lib/utils/resolve-file-url";
+import { extractFileName, resolveFileUrl, downloadRemoteFile } from "@/lib/utils/resolve-file-url";
 import { tokenStorage } from "@/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { cn } from "@/lib/utils";
+import { SearchDocumentFullViewer } from "@/components/features/search/SearchDocumentFullViewer";
 
 const PAGE_SIZE = 100;
 
@@ -118,6 +120,7 @@ export default function PublicPublicationsPage() {
   const searchParams = useSearchParams();
   const routeSearch = searchParams.get("search") ?? "";
   const routeSelected = searchParams.get("selected") ?? null;
+  const routeSelectedSource = searchParams.get("selected_source") ?? null;
   const routeType = searchParams.get("type");
   const routeSource = searchParams.get("source");
 
@@ -125,7 +128,7 @@ export default function PublicPublicationsPage() {
   const [activeTab, setActiveTab] = useState<PublicationTab>(() =>
     resolveTabFromParams(routeType, routeSource),
   );
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<SearchResultItem | null>(null);
   const [sortBy, setSortBy] = useState<"newest" | "oldest">("newest");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -185,27 +188,41 @@ export default function PublicPublicationsPage() {
     };
   }, [data?.meta?.counts, publications]);
 
+  // Sync selected document from URL parameters if present
   useEffect(() => {
-    if (!routeSelected || !data) return;
+    if (!routeSelected || !data?.results) return;
 
-    const exists = publications.find(
-      (item) => String(item.id) === String(routeSelected),
+    const match = publications.find(
+      (item) =>
+        String(item.id) === String(routeSelected) &&
+        (!routeSelectedSource || item.source === routeSelectedSource),
     );
-    if (!exists) return;
 
-    setExpandedId(`${exists.source}-${routeSelected}`);
-    setTimeout(() => {
-      const el = document.getElementById(
-        `pub-${exists.source}-${routeSelected}`,
-      );
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 120);
-  }, [routeSelected, data, publications]);
+    if (match) {
+      setSelectedDoc(match);
+    }
+  }, [routeSelected, routeSelectedSource, data?.results, publications]);
+
+  const handleOpenDoc = (pub: SearchResultItem) => {
+    setSelectedDoc(pub);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("selected", String(pub.id));
+    params.set("selected_source", pub.source);
+    router.replace(`/publications?${params.toString()}`, { scroll: false });
+  };
+
+  const handleCloseDoc = () => {
+    setSelectedDoc(null);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("selected");
+    params.delete("selected_source");
+    const qs = params.toString();
+    router.replace(qs ? `/publications?${qs}` : "/publications", { scroll: false });
+  };
 
   const handleTabChange = (value: string) => {
     const next = value as PublicationTab;
     setActiveTab(next);
-    setExpandedId(null);
 
     const params = new URLSearchParams(searchParams.toString());
     const typeValue = tabToUrlType(next);
@@ -216,6 +233,7 @@ export default function PublicPublicationsPage() {
     }
     params.delete("source");
     params.delete("selected");
+    params.delete("selected_source");
     const qs = params.toString();
     router.push(qs ? `/publications?${qs}` : "/publications");
   };
@@ -235,10 +253,22 @@ export default function PublicPublicationsPage() {
     }
   };
 
-  const handleDownload = async (item: SearchResultItem) => {
-    setDownloadingId(`${item.source}-${item.id}`);
+  const handleDownload = async (item: SearchResultItem, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const rowKey = `${item.source}-${item.id}`;
+    setDownloadingId(rowKey);
+    const resolvedUrl = item.file_url && item.file_url !== "#" ? item.file_url : item.url;
+    const isExternal = resolvedUrl.startsWith("http://") || resolvedUrl.startsWith("https://");
+
+    if (isExternal) {
+      window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+      setDownloadingId(null);
+      return;
+    }
+
     await trackDownload(item);
     setDownloadingId(null);
+    downloadRemoteFile(resolvedUrl, extractFileName(resolvedUrl));
   };
 
   const emptyLabel =
@@ -300,356 +330,234 @@ export default function PublicPublicationsPage() {
           </div>
         </section>
 
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="flex flex-col gap-8">
-            <div className="flex flex-col gap-5 pb-6 border-b border-border/60">
-              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                <div
-                  role="tablist"
-                  aria-label="Publication sources"
-                  className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-sm w-full xl:w-auto xl:min-w-[520px]"
-                >
-                  {TABS.map((tab) => {
-                    const Icon = tab.icon;
-                    const isActive = activeTab === tab.value;
-                    const count = tabCounts[tab.value];
+        {/* Tab & Search Navigation Section */}
+        <section className="relative z-30 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 mb-12">
+          <Card className="border border-border/80 shadow-2xl bg-card/95 backdrop-blur-xl p-4 sm:p-6 rounded-3xl space-y-6">
+            {/* Filter Tabs */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 p-1.5 bg-muted/60 rounded-2xl border border-border/60">
+              {TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.value;
+                const count = tabCounts[tab.value];
 
-                    return (
-                      <button
-                        key={tab.value}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => handleTabChange(tab.value)}
-                        className={cn(
-                          "relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl px-3 py-2.5 text-center transition-all duration-200",
-                          isActive
-                            ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                        )}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 min-w-0">
-                          <span className="text-[11px] sm:text-xs font-bold tracking-wide truncate">
-                            <span className="sm:hidden">{tab.shortLabel}</span>
-                            <span className="hidden sm:inline">{tab.label}</span>
-                          </span>
-                          <span
-                            className={cn(
-                              "inline-flex items-center justify-center rounded-full px-1.5 min-w-5 h-5 text-[10px] font-bold tabular-nums",
-                              isActive
-                                ? "bg-primary-foreground/20 text-primary-foreground"
-                                : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {count}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setSortBy(sortBy === "newest" ? "oldest" : "newest")
-                    }
-                    className="rounded-xl h-11 border-border/70 text-xs font-bold flex items-center gap-2 bg-card/60"
+                return (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => handleTabChange(tab.value)}
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-2 p-3 sm:py-3.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 ${
+                      isActive
+                        ? "bg-primary text-primary-foreground shadow-md scale-[1.02]"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    }`}
                   >
-                    <ArrowUpDown className="w-3.5 h-3.5" />
-                    Sort: {sortBy === "newest" ? "Newest" : "Oldest"}
-                  </Button>
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const query = searchQuery.trim();
-                      const params = new URLSearchParams(
-                        searchParams.toString(),
-                      );
-                      if (query) params.set("search", query);
-                      else params.delete("search");
-                      const qs = params.toString();
-                      router.push(
-                        qs ? `/publications?${qs}` : "/publications",
-                      );
-                    }}
-                    className="relative w-full sm:w-72 group"
-                  >
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                    <Input
-                      type="text"
-                      placeholder="Search titles, orgs, serials…"
-                      value={searchQuery}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        setExpandedId(null);
-                      }}
-                      className="pl-9 h-11 bg-card/60 border-border/70 focus-visible:ring-primary rounded-xl"
-                    />
-                  </form>
-                </div>
-              </div>
-
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                {TABS.find((tab) => tab.value === activeTab)?.description}
-                {activeTab === "all"
-                  ? " — policies and research in one place"
-                  : null}
-              </p>
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{tab.label}</span>
+                    <Badge
+                      variant={isActive ? "secondary" : "outline"}
+                      className="text-[10px] font-mono font-bold rounded-md px-1.5 py-0"
+                    >
+                      {count}
+                    </Badge>
+                  </button>
+                );
+              })}
             </div>
 
-            {isLoading ? (
-              <div className="py-24 text-center">
-                <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
-                <p className="text-muted-foreground text-sm mt-4">
-                  Indexing publication database...
-                </p>
+            {/* Search Input & Sort Controls */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="relative w-full sm:flex-1">
+                <Search className="absolute left-4 top-3.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search titles, summaries, organization, serial numbers..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-11 h-11 rounded-2xl bg-background border-border/80 text-sm font-medium"
+                />
               </div>
-            ) : isError ? (
-              <div className="py-24 text-center border border-dashed border-white/5 rounded-2xl bg-slate-900/10">
-                <BookOpen className="w-10 h-10 text-muted-foreground mx-auto mb-4 opacity-50" />
-                <h3 className="text-lg font-bold text-foreground">
-                  Unable to load the repository
-                </h3>
-                <p className="text-sm text-muted-foreground max-w-xs mx-auto mt-1">
-                  The public repository could not be loaded right now.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <AnimatePresence mode="popLayout">
-                  {publications.map((pub) => {
-                    const rowKey = `${pub.source}-${pub.id}`;
-                    const isExpanded = expandedId === rowKey;
-                    const organization = String(
-                      pub.metadata?.organization ?? pub.subtitle ?? "—",
-                    );
-                    const serial = String(pub.metadata?.serial_number ?? "");
-                    const version = String(pub.metadata?.version_code ?? "");
-                    const status = String(
-                      pub.metadata?.status ??
-                        (pub.source === "research_output"
-                          ? "Approved"
-                          : "Published"),
-                    );
-                    const fileUrl = resolveFileUrl(
-                      pub.file_url || pub.metadata?.file_url,
-                    );
-                    const isDownloading = downloadingId === rowKey;
 
-                    return (
-                      <motion.div
-                        id={`pub-${rowKey}`}
-                        key={rowKey}
-                        layout
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.98 }}
-                        transition={{ duration: 0.2 }}
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSortBy(sortBy === "newest" ? "oldest" : "newest")}
+                  className="h-11 rounded-2xl gap-2 font-semibold text-xs border-border/80"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  <span>Sort: {sortBy === "newest" ? "Newest First" : "Oldest First"}</span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </section>
+
+        {/* Publications Results List */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Library className="w-5 h-5 text-primary" />
+              Repository Documents ({publications.length})
+            </h2>
+          </div>
+
+          {isLoading ? (
+            <div className="py-24 text-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto" />
+              <p className="text-muted-foreground text-sm mt-4 font-medium">
+                Indexing repository database...
+              </p>
+            </div>
+          ) : isError ? (
+            <div className="py-20 text-center border border-dashed border-destructive/20 rounded-3xl bg-destructive/5 p-8">
+              <BookOpen className="w-10 h-10 text-destructive/60 mx-auto mb-4" />
+              <h3 className="text-lg font-bold text-foreground">Unable to load repository</h3>
+              <p className="text-sm text-muted-foreground max-w-xs mx-auto mt-1">
+                The public repository could not be retrieved right now. Please try again.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <AnimatePresence mode="popLayout">
+                {publications.map((pub) => {
+                  const rowKey = `${pub.source}-${pub.id}`;
+                  const organization = String(
+                    pub.metadata?.organization ?? pub.subtitle ?? "—",
+                  );
+                  const isDownloading = downloadingId === rowKey;
+
+                  return (
+                    <motion.div
+                      id={`pub-${rowKey}`}
+                      key={rowKey}
+                      layout
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.98 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <Card
+                        onClick={() => handleOpenDoc(pub)}
+                        className="group border border-border/70 hover:border-primary/40 transition-all duration-300 rounded-2xl overflow-hidden shadow-sm hover:shadow-md cursor-pointer bg-card"
                       >
-                        <Card className="border border-white/5 backdrop-blur-md rounded-2xl overflow-hidden hover:border-primary/20 transition-all duration-300">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedId(isExpanded ? null : rowKey)
-                            }
-                            className="w-full text-left p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:bg-white/1 transition"
-                          >
-                            <div className="space-y-2 grow">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <Badge
-                                  className={`border text-[9px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-md ${getSourceBadgeClass(pub.source)}`}
-                                >
-                                  {getSourceLabel(pub.source)}
-                                </Badge>
-                                <Badge className="bg-primary/5 text-primary border-primary/20 text-[9px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-md">
-                                  {pub.document_type || "Document"}
-                                </Badge>
-                                <Badge
-                                  className={`border text-[9px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-md ${getAccessBadgeClass(pub.access_level)}`}
-                                >
-                                  {pub.access_level === "restricted" ? (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Lock className="h-3 w-3" /> Restricted
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Globe className="h-3 w-3" /> Public
-                                    </span>
-                                  )}
-                                </Badge>
-                                <span className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 font-mono">
-                                  <Calendar className="w-3 h-3" />
-                                  {formatDate(pub.date)}
-                                </span>
-                              </div>
-                              <h3 className="text-base md:text-lg font-bold text-foreground leading-snug">
-                                {pub.title}
-                              </h3>
-                              <div className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5">
-                                <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                                <span className="line-clamp-1">
-                                  {organization}
-                                </span>
-                              </div>
+                        <CardContent className="p-6 space-y-4">
+                          {/* Badges & Meta Row */}
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge
+                                className={`border text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg ${getSourceBadgeClass(
+                                  pub.source,
+                                )}`}
+                              >
+                                {getSourceLabel(pub.source)}
+                              </Badge>
+                              <Badge className="bg-primary/5 text-primary border-primary/20 text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg">
+                                {pub.document_type || "Document"}
+                              </Badge>
+                              <Badge
+                                className={`border text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg ${getAccessBadgeClass(
+                                  pub.access_level,
+                                )}`}
+                              >
+                                {pub.access_level === "restricted" ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Lock className="h-3 w-3" /> Restricted
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Globe className="h-3 w-3" /> Public Access
+                                  </span>
+                                )}
+                              </Badge>
                             </div>
 
-                            <ChevronDown
-                              className={`w-5 h-5 text-muted-foreground shrink-0 transition-transform duration-300 ${
-                                isExpanded ? "rotate-180 text-primary" : ""
-                              }`}
-                            />
-                          </button>
+                            <span className="text-xs text-muted-foreground font-semibold flex items-center gap-1 font-mono">
+                              <Calendar className="w-3.5 h-3.5 text-primary" />
+                              {formatDate(pub.date)}
+                            </span>
+                          </div>
 
-                          <AnimatePresence initial={false}>
-                            {isExpanded && (
-                              <motion.div
-                                initial={{ height: 0 }}
-                                animate={{ height: "auto" }}
-                                exit={{ height: 0 }}
-                                transition={{ duration: 0.2, ease: "easeInOut" }}
-                                className="overflow-hidden"
-                              >
-                                <div className="px-6 pb-6 pt-2 border-t border-white/5 space-y-4">
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-muted-foreground">
-                                    <div className="space-y-1.5 md:col-span-2">
-                                      <h4 className="text-xs font-bold text-foreground uppercase tracking-widest flex items-center gap-1">
-                                        <FileText className="w-3.5 h-3.5 text-primary" />
-                                        Summary
-                                      </h4>
-                                      <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-                                        {pub.snippet ||
-                                          (serial
-                                            ? `${pub.title} is registered under serial ${serial}${version ? ` with version ${version}` : ""}.`
-                                            : pub.title)}
-                                      </p>
-                                    </div>
+                          {/* Title & Subtitle */}
+                          <div className="space-y-1.5">
+                            <h3 className="text-lg md:text-xl font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
+                              {pub.title}
+                            </h3>
+                            <div className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5">
+                              <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
+                              <span className="line-clamp-1">{organization}</span>
+                            </div>
+                          </div>
 
-                                    {serial ? (
-                                      <div>
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                          Serial Number
-                                        </p>
-                                        <p className="mt-1 font-semibold text-foreground font-mono">
-                                          {serial}
-                                        </p>
-                                      </div>
-                                    ) : null}
-                                    {version ? (
-                                      <div>
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                          Version Code
-                                        </p>
-                                        <p className="mt-1 font-semibold text-foreground font-mono">
-                                          {version}
-                                        </p>
-                                      </div>
-                                    ) : null}
-                                    <div>
-                                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                        Date
-                                      </p>
-                                      <p className="mt-1 font-semibold text-foreground">
-                                        {formatDate(pub.date)}
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                        Organization
-                                      </p>
-                                      <p className="mt-1 font-semibold text-foreground">
-                                        {organization}
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                        Status
-                                      </p>
-                                      <p className="mt-1 font-semibold text-foreground">
-                                        {status}
-                                      </p>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                                        Access
-                                      </p>
-                                      <p className="mt-1 font-semibold text-foreground capitalize">
-                                        {pub.access_level}
-                                      </p>
-                                    </div>
-                                  </div>
+                          {/* Excerpt Snippet */}
+                          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed line-clamp-2">
+                            {pub.snippet || pub.title}
+                          </p>
 
-                                  <div className="pt-4 border-t border-white/5 flex justify-end">
-                                    {fileUrl && fileUrl !== "#" ? (
-                                      <Button
-                                        disabled={isDownloading}
-                                        className="rounded-xl font-bold text-xs tracking-wider uppercase h-10 px-6 gap-2"
-                                        onClick={() => {
-                                          handleDownload(pub).then(() => {
-                                            window.open(fileUrl, "_blank", "noreferrer");
-                                          });
-                                        }}
-                                      >
-                                        {isDownloading ? (
-                                          <>
-                                            <div className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                            Opening File
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Download className="w-4 h-4" />
-                                            Download Official File
-                                          </>
-                                        )}
-                                      </Button>
-                                    ) : (
-                                      <p className="text-xs text-muted-foreground">
-                                        No downloadable file available.
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </Card>
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
+                          {/* Card Footer Actions */}
+                          <div className="pt-3 border-t border-border/60 flex items-center justify-between gap-4">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenDoc(pub);
+                              }}
+                              className="text-xs font-bold text-primary group-hover:text-primary/90 gap-1.5 px-3 h-9 rounded-xl hover:bg-primary/5"
+                            >
+                              <Maximize2 className="w-3.5 h-3.5" />
+                              View Document Details
+                            </Button>
 
-                {!isLoading && publications.length === 0 && (
-                  <div className="py-24 text-center border border-dashed border-white/5 rounded-2xl bg-slate-900/10">
-                    <BookOpen className="w-10 h-10 text-muted-foreground mx-auto mb-4 opacity-50" />
-                    <h3 className="text-lg font-bold text-foreground">
-                      No matches found
-                    </h3>
-                    <p className="text-sm text-muted-foreground max-w-xs mx-auto mt-1">
-                      No {emptyLabel} found
-                      {searchQuery ? ` for "${searchQuery}"` : ""}. Try another
-                      tab or clear your search.
-                    </p>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setSearchQuery("");
-                        handleTabChange("all");
-                      }}
-                      className="mt-4 border-white/5"
-                    >
-                      Clear Filters
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                            <Button
+                              size="sm"
+                              disabled={isDownloading}
+                              onClick={(e) => handleDownload(pub, e)}
+                              className="rounded-xl font-bold text-xs uppercase px-4 h-9 gap-1.5 shadow"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              {isDownloading ? "Downloading..." : "Download File"}
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+
+              {!isLoading && publications.length === 0 && (
+                <div className="py-20 text-center border border-dashed border-border rounded-3xl bg-card/40 space-y-3">
+                  <BookOpen className="w-10 h-10 text-muted-foreground/40 mx-auto" />
+                  <h3 className="text-base font-bold text-foreground">No documents found</h3>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    No {emptyLabel} found
+                    {searchQuery ? ` matching "${searchQuery}"` : ""}. Try adjusting your search query or switching tabs.
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSearchQuery("");
+                      handleTabChange("all");
+                    }}
+                    className="mt-2 text-xs font-bold rounded-xl"
+                  >
+                    Clear Search
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
+
+      {/* Full-Page Document Intelligence Viewer (Reused from Search) */}
+      <AnimatePresence>
+        {selectedDoc && (
+          <SearchDocumentFullViewer
+            document={selectedDoc}
+            onClose={handleCloseDoc}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

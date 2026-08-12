@@ -16,6 +16,10 @@ export const PERMISSIONS = {
   USER_DELETE: "user_managment.delete_user",
   ROLE_VIEW: "user_managment.view_role",
 
+  CONTACT_US_VIEW: "user_managment.view_contactus",
+  CONTACT_US_CHANGE: "user_managment.change_contactus",
+  CONTACT_US_DELETE: "user_managment.delete_contactus",
+
   REPORTS_VIEW: "user_managment.view_reports",
   REPORTS_GENERATE: "user_managment.generate_reports",
 
@@ -154,6 +158,11 @@ export const PERMISSION_GROUPS = {
   AUDIT_LOGS: [
     PERMISSIONS.AUDIT_VIEW_DOCUMENT_EVENT,
     PERMISSIONS.ADMIN_VIEW_LOGENTRY,
+  ],
+  CONTACT_US_MANAGE: [
+    PERMISSIONS.CONTACT_US_VIEW,
+    PERMISSIONS.CONTACT_US_CHANGE,
+    PERMISSIONS.CONTACT_US_DELETE,
   ],
 } as const satisfies Record<string, readonly PermissionValue[]>;
 
@@ -315,6 +324,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
   {
     prefix: "/settings/audit-logs",
     permissions: PERMISSION_GROUPS.AUDIT_LOGS,
+  },
+  {
+    prefix: "/contact-messages",
+    permissions: [PERMISSIONS.CONTACT_US_VIEW],
   },
   {
     prefix: "/settings/taxonomy",

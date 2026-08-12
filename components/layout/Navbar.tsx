@@ -18,13 +18,14 @@ const NAV_ITEMS = [
   // { label: "Research Calls", href: "/calls" },
   { label: "Repository", href: "/publications" },
   // { label: "Manuals", href: "/manuals" },
+  { label: "Contact Us", href: "/contact" }
 ];
 
 export function Navbar() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-   const { theme, setTheme, resolvedTheme } = useTheme();
+  const { theme, setTheme, resolvedTheme } = useTheme();
   const { isAuthenticated, isLoading, signOut } = useAuth();
   const [mounted, setMounted] = useState(false);
 
@@ -34,7 +35,7 @@ export function Navbar() {
   };
 
 
-    useEffect(() => {
+  useEffect(() => {
     setMounted(true);
   }, []);
 
@@ -70,7 +71,7 @@ export function Navbar() {
             </div>
             <div className="flex flex-col -space-y-0.5 min-w-0">
               <span className="font-bold tracking-tighter uppercase transition-all text-lg leading-none">
-                 <span className="text-primary">RPDMS</span>
+                <span className="text-primary">RPDMS</span>
               </span>
               <span className="hidden xl:block text-[8px] font-bold text-muted-foreground tracking-[0.2em] uppercase whitespace-nowrap">
                 Research and Policy Documents Management System
@@ -109,21 +110,21 @@ export function Navbar() {
 
           {/* Actions */}
           <div className="hidden lg:flex items-center gap-3">
-             <Button
-          variant="ghost"
-          size="icon"
-          className="h-10 w-10"
-          onClick={() =>
-            setTheme((theme ?? resolvedTheme) === "dark" ? "light" : "dark")
-          }
-          aria-label="Toggle dark mode"
-        >
-          {mounted && (theme === "dark" || resolvedTheme === "dark") ? (
-            <Sun className="h-5 w-5" />
-          ) : (
-            <Moon className="h-5 w-5" />
-          )}
-        </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-10 w-10"
+              onClick={() =>
+                setTheme((theme ?? resolvedTheme) === "dark" ? "light" : "dark")
+              }
+              aria-label="Toggle dark mode"
+            >
+              {mounted && (theme === "dark" || resolvedTheme === "dark") ? (
+                <Sun className="h-5 w-5" />
+              ) : (
+                <Moon className="h-5 w-5" />
+              )}
+            </Button>
             {isLoading ? (
               <div
                 className="h-9 w-48 rounded-full bg-muted/30 animate-pulse"
