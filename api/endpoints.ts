@@ -55,6 +55,12 @@ export const API_ENDPOINTS = {
     DELETE: (id: string | number) => `/v1/contact-us/${id}/`,
   },
 
+  // ── Document Feedback ───────────────────────────────────────────────────
+  DOCUMENT_FEEDBACK: {
+    LIST: "/v1/document-feedback/",
+    CREATE: "/v1/document-feedback/",
+  },
+
   // ── Reference Data ────────────────────────────────────────────────────────
   REFERENCE: {
     TITLES: "/v1/titles/",

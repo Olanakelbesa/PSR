@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -24,6 +24,10 @@ import {
   Zap,
   LayoutList,
   Hash,
+  MessageSquare,
+  Send,
+  User,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -40,6 +44,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { tokenStorage } from "@/api/client";
 import type { SearchResultItem } from "@/lib/queries/search";
 import DOMPurify from "dompurify";
+import {
+  getDocumentFeedbacks,
+  submitDocumentFeedback,
+  type DocumentFeedbackItem,
+} from "@/api/services/document-feedback.service";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 interface SearchDocumentFullViewerProps {
   document: SearchResultItem | null;
@@ -344,20 +356,20 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
             const targetResults = Array.isArray(oldData.results)
               ? oldData.results
               : Array.isArray(oldData.data?.results)
-              ? oldData.data.results
-              : null;
+                ? oldData.data.results
+                : null;
 
             if (!targetResults) return oldData;
 
             const updatedResults = targetResults.map((docItem: SearchResultItem) =>
               docItem.id === document.id && docItem.source === document.source
                 ? {
-                    ...docItem,
-                    metadata: {
-                      ...(docItem.metadata || {}),
-                      download_count: updatedCount,
-                    },
-                  }
+                  ...docItem,
+                  metadata: {
+                    ...(docItem.metadata || {}),
+                    download_count: updatedCount,
+                  },
+                }
                 : docItem
             );
 
@@ -459,10 +471,65 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const openPreview = (url: string, title: string) => {
-    setPreviewUrl(url);
-    setPreviewTitle(title);
-    setPreviewOpen(true);
+  /* ── Reader Feedback State ── */
+  const [feedbacksList, setFeedbacksList] = useState<DocumentFeedbackItem[]>([]);
+  const [isFeedbacksLoading, setIsFeedbacksLoading] = useState(false);
+  const [feedbackOrgName, setFeedbackOrgName] = useState("");
+  const [feedbackUsagePurpose, setFeedbackUsagePurpose] = useState("");
+  const [feedbackComments, setFeedbackComments] = useState("");
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+  const [feedbackSuccess, setFeedbackSuccess] = useState(false);
+
+  const fetchFeedbacks = useCallback(async () => {
+    if (!document?.id) return;
+    setIsFeedbacksLoading(true);
+    try {
+      const list = await getDocumentFeedbacks({
+        document_id: String(document.id),
+        document_source: document.source,
+      });
+      setFeedbacksList(list);
+    } catch (err) {
+      console.error("Failed to fetch document feedback:", err);
+    } finally {
+      setIsFeedbacksLoading(false);
+    }
+  }, [document?.id, document?.source]);
+
+  useEffect(() => {
+    fetchFeedbacks();
+  }, [fetchFeedbacks]);
+
+  const handleSubmitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feedbackOrgName.trim() || !feedbackUsagePurpose.trim() || !feedbackComments.trim() || !document) {
+      toast.error("Please complete all required feedback fields.");
+      return;
+    }
+
+    setIsSubmittingFeedback(true);
+    try {
+      await submitDocumentFeedback({
+        document_id: String(document.id),
+        document_title: document.title,
+        document_source: document.source,
+        organization_name: feedbackOrgName.trim(),
+        usage_purpose: feedbackUsagePurpose.trim(),
+        feedback: feedbackComments.trim(),
+      });
+      setFeedbackOrgName("");
+      setFeedbackUsagePurpose("");
+      setFeedbackComments("");
+      setFeedbackSuccess(true);
+      toast.success("Thank you! Your feedback has been posted.");
+      fetchFeedbacks();
+      setTimeout(() => setFeedbackSuccess(false), 4000);
+    } catch (err: any) {
+      console.error("Failed to submit feedback:", err?.message || err?.data?.message || err);
+      toast.error(err?.message || "Could not submit feedback. Please try again.");
+    } finally {
+      setIsSubmittingFeedback(false);
+    }
   };
 
   /* ── Tab list ── */
@@ -470,6 +537,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
   const tabs = [
     { value: "overview", label: "Overview", icon: BookOpen },
     { value: "files", label: `${dynamicFilesTabLabel} (${publicFiles.length})`, icon: Paperclip },
+    { value: "feedback", label: `Reader Feedback (${feedbacksList.length})`, icon: MessageSquare },
   ];
 
   return (
@@ -779,6 +847,156 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                       <p className="text-xs text-muted-foreground/70">Files may be restricted or not yet uploaded.</p>
                     </div>
                   )}
+                </TabsContent>
+
+                {/* ── Tab: Reader Feedback & Usage Comments ── */}
+                <TabsContent value="feedback" className="mt-0 space-y-6">
+                  {/* Modern Minimalist Feedback Form */}
+                  <div className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur-xs p-5 sm:p-6 space-y-4 shadow-2xs">
+                    <div className="flex items-center justify-between border-b border-border/40 pb-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
+                          <MessageSquare className="h-4 w-4 text-primary" />
+                          Post Reader Feedback
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Share your organization&apos;s feedback and how this document was used (No login required).
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleSubmitFeedback} className="space-y-3.5">
+                      {feedbackSuccess && (
+                        <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center gap-2">
+                          <Check className="h-4 w-4 text-emerald-500 shrink-0" />
+                          <span>Thank you! Your feedback has been published to the thread.</span>
+                        </div>
+                      )}
+
+                      {/* Line 1: Organization Name */}
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-foreground/80 flex items-center gap-1.5">
+                          <Building className="h-3.5 w-3.5 text-primary" />
+                          Name of Organization <span className="text-red-500/80">*</span>
+                        </label>
+                        <Input
+                          required
+                          placeholder="e.g. Ministry of Health, EPHI, Addis Ababa University..."
+                          value={feedbackOrgName}
+                          onChange={(e) => setFeedbackOrgName(e.target.value)}
+                          className="h-9 rounded-xl border-border/60 bg-background text-xs placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-primary/30"
+                        />
+                      </div>
+
+                      {/* Line 2: Purpose of Use (on next line) */}
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-foreground/80 flex items-center gap-1.5">
+                          <Tag className="h-3.5 w-3.5 text-primary" />
+                          For What Purpose You Used <span className="text-red-500/80">*</span>
+                        </label>
+                        <Input
+                          required
+                          placeholder="e.g. Policy formulation, academic research, technical guidelines..."
+                          value={feedbackUsagePurpose}
+                          onChange={(e) => setFeedbackUsagePurpose(e.target.value)}
+                          className="h-9 rounded-xl border-border/60 bg-background text-xs placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-primary/30"
+                        />
+                      </div>
+
+                      {/* Line 3: Feedback Comments */}
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-foreground/80 flex items-center gap-1.5">
+                          <FileText className="h-3.5 w-3.5 text-primary" />
+                          Any Feedback / Comments <span className="text-red-500/80">*</span>
+                        </label>
+                        <Textarea
+                          required
+                          rows={3}
+                          placeholder="Share your detailed feedback, implementation insights, or suggestions..."
+                          value={feedbackComments}
+                          onChange={(e) => setFeedbackComments(e.target.value)}
+                          className="rounded-xl border-border/60 bg-background text-xs leading-relaxed placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-primary/30"
+                        />
+                      </div>
+
+                      <div className="flex justify-end pt-1">
+                        <Button
+                          type="submit"
+                          disabled={isSubmittingFeedback}
+                          className="rounded-xl font-medium text-xs gap-1.5 h-8.5 px-4 shadow-2xs hover:shadow-xs transition-all"
+                        >
+                          {isSubmittingFeedback ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Posting...
+                            </>
+                          ) : (
+                            <>
+                              <Send className="h-3.5 w-3.5" />
+                              Post Feedback
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+
+                  {/* Modern Minimalist Comments Thread (Clean Text Purpose - No Tag) */}
+                  <div className="space-y-3.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                        Public Feedback & Reader Comments ({feedbacksList.length})
+                      </h3>
+                    </div>
+
+                    {isFeedbacksLoading ? (
+                      <div className="py-8 text-center text-muted-foreground text-xs font-medium flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        Loading reader comments...
+                      </div>
+                    ) : feedbacksList.length === 0 ? (
+                      <div className="py-10 text-center border border-dashed border-border/60 rounded-2xl bg-card/30 p-6 space-y-1">
+                        <p className="text-xs font-medium text-foreground">No feedback shared yet</p>
+                        <p className="text-[11px] text-muted-foreground">Be the first organization to share feedback on this document.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {feedbacksList.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-4 rounded-2xl border border-border/50 bg-card/70 space-y-2 shadow-2xs hover:border-border hover:bg-card transition-all"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                <Avatar className="h-7 w-7 border border-border/50 shrink-0">
+                                  <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-semibold">
+                                    {(item.organization_name || item.organizationName || "O").slice(0, 2).toUpperCase()}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                  <p className="text-xs font-semibold text-foreground">
+                                    {item.organization_name || item.organizationName}
+                                  </p>
+                                  <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                                    <span className="font-medium text-foreground/70">Purpose: </span>
+                                    {item.usage_purpose || item.usagePurpose}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="text-[10px] text-muted-foreground/70 font-mono shrink-0">
+                                {formatDate(item.submitted_at || item.submittedAt)}
+                              </span>
+                            </div>
+
+                            <p className="text-xs sm:text-sm text-foreground/85 leading-relaxed font-normal pt-1.5 border-t border-border/30">
+                              {item.feedback}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </TabsContent>
 
               </Tabs>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  MessageSquare,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Card,
   CardContent,
@@ -40,6 +42,10 @@ import {
 import { ConfirmDialog } from "@/components/shared";
 import { PERMISSIONS } from "@/lib/permissions";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import {
+  getDocumentFeedbacks,
+  DocumentFeedbackItem,
+} from "@/api/services/document-feedback.service";
 
 const ACCESS_CONFIG: Record<
   string,
@@ -48,84 +54,108 @@ const ACCESS_CONFIG: Record<
   public: {
     icon: Globe,
     label: "Public",
-    className:
-      "bg-green-100 text-green-700 border-green-200 hover:bg-green-100",
-  },
-  internal: {
-    icon: Shield,
-    label: "Internal",
-    className: "bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-100",
+    className: "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-950/40 dark:text-green-300",
   },
   restricted: {
     icon: Lock,
     label: "Restricted",
-    className: "bg-red-100 text-red-700 border-red-200 hover:bg-red-100",
+    className: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  },
+  confidential: {
+    icon: Shield,
+    label: "Confidential",
+    className: "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300",
   },
 };
 
-function formatDisplayDate(value?: string) {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+function formatDisplayDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return iso;
+  }
 }
 
-export default function RepositoryDetailPage() {
-  const params = useParams();
+export default function RegisteredPolicyDetailPage() {
   const router = useRouter();
-  const policyId = (params as { id?: string })?.id;
+  const params = useParams();
+  const rawId = params?.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId ?? "";
+
+  const { data: rawData, isLoading, isError, error } = usePolicyRepositoryDetail(id);
+  const recordDownload = useRecordPolicyDownload();
+  const deleteMutation = useDeleteRegisteredPolicy();
+  const { user } = useCurrentUser();
+
+  const canDelete = Boolean(user?.permissions?.includes(PERMISSIONS.POLICY_DELETE));
+
   const [isDownloading, setIsDownloading] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
-  const { hasAny } = useCurrentUser();
-  const canDelete = hasAny([PERMISSIONS.POLICY_DELETE_REPOSITORY]);
+  // Reader Feedbacks State
+  const [feedbacks, setFeedbacks] = useState<DocumentFeedbackItem[]>([]);
+  const [loadingFeedbacks, setLoadingFeedbacks] = useState(false);
 
-  const {
-    data: detailResponse,
-    isLoading,
-    isError,
-    error,
-  } = usePolicyRepositoryDetail(policyId ?? "");
-  const recordDownload = useRecordPolicyDownload();
-  const deletePolicy = useDeleteRegisteredPolicy();
+  useEffect(() => {
+    if (!id) return;
+    setLoadingFeedbacks(true);
+    getDocumentFeedbacks({ document_id: String(id), document_source: "policy_repository" })
+      .then((res) => setFeedbacks(res))
+      .catch((err) => console.error("Failed to load policy feedback:", err))
+      .finally(() => setLoadingFeedbacks(false));
+  }, [id]);
 
   const policy = useMemo(() => {
-    if (!detailResponse?.data) return null;
-    return mapPolicyRepositoryDetail(detailResponse.data, extractFileName);
-  }, [detailResponse]);
+    if (!rawData) return null;
+    return mapPolicyRepositoryDetail(rawData);
+  }, [rawData]);
 
   const handleDownload = useCallback(async () => {
-    if (!policy?.draftFile || !policyId) {
-      toast.error("No document file is available for this policy.");
+    if (!policy) return;
+    const targetUrl = policy.draftFile || policy.documentUrl;
+    if (!targetUrl) {
+      toast.error("No document file available for download.");
       return;
     }
 
     setIsDownloading(true);
     try {
-      let fileUrl = policy.draftFile;
-
-      try {
-        const result = await recordDownload.mutateAsync(Number(policyId));
-        fileUrl = result.draftFile ?? fileUrl;
-      } catch {
-        // Still download if the count endpoint is unavailable.
+      if (id) {
+        try {
+          await recordDownload.mutateAsync(id);
+        } catch {
+          // ignore tracking errors
+        }
       }
 
-      await downloadRemoteFile(
-        fileUrl,
-        policy.documentFileName,
-        { token: tokenStorage.get() },
-      );
+      await downloadRemoteFile(targetUrl, extractFileName(targetUrl), {
+        token: tokenStorage.get(),
+      });
+      toast.success("Document download started.");
     } catch {
       toast.error("Failed to download document.");
     } finally {
       setIsDownloading(false);
     }
-  }, [policy, policyId, recordDownload]);
+  }, [policy, id, recordDownload]);
+
+  const handleDelete = useCallback(async () => {
+    if (!id) return;
+    try {
+      await deleteMutation.mutateAsync(id);
+      toast.success("Policy deleted successfully.");
+      router.push("/policies/repository");
+    } catch {
+      toast.error("Failed to delete policy.");
+    }
+  }, [id, deleteMutation, router]);
 
   if (isLoading) {
     return (
@@ -178,24 +208,12 @@ export default function RepositoryDetailPage() {
           >
             <Link href="/policies/repository">
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Repository
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            asChild
-            className="border-primary/20 shadow-sm hover:bg-primary/5"
-          >
-            <Link href={`/policies/repository/${policy.id}/edit`}>
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit
+              Back to registry
             </Link>
           </Button>
           {hasDocument && (
             <Button
               size="sm"
-              className="bg-primary text-white shadow-sm hover:bg-primary/90"
               disabled={isDownloading}
               onClick={() => void handleDownload()}
             >
@@ -224,6 +242,62 @@ export default function RepositoryDetailPage() {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-6">
           <DraftTabs draft={policy} mode="repository" />
+
+          {/* Reader Feedback Card */}
+          <Card className="border border-border/80 shadow-xs">
+            <CardHeader className="border-b bg-muted/30 pb-3 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <MessageSquare className="h-4.5 w-4.5 text-primary" />
+                Public Reader Feedback & Comments ({feedbacks.length})
+              </CardTitle>
+              <Badge variant="outline" className="text-[10px] font-semibold">
+                Public Reader Feedback
+              </Badge>
+            </CardHeader>
+            <CardContent className="p-6">
+              {loadingFeedbacks ? (
+                <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Loading reader feedback...
+                </div>
+              ) : feedbacks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
+                  No public reader feedback submitted for this policy document yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {feedbacks.map((fb) => (
+                    <div key={fb.id} className="p-4 rounded-2xl border border-border/50 bg-card/70 space-y-2 shadow-2xs hover:border-border transition-all text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar className="h-7 w-7 border border-border/50 shrink-0">
+                            <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-semibold">
+                              {(fb.organization_name || fb.organizationName || "O").slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <span className="text-xs font-semibold text-foreground leading-none block">
+                              {fb.organization_name || fb.organizationName}
+                            </span>
+                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                              <span className="font-medium text-foreground/70">Purpose: </span>
+                              {fb.usage_purpose || fb.usagePurpose}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground/70 font-mono shrink-0">
+                          {fb.submitted_at ? new Date(fb.submitted_at).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-foreground/85 leading-relaxed font-normal pt-1.5 border-t border-border/30">
+                        {fb.feedback}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         <aside className="space-y-6 text-sm lg:sticky lg:top-20">
@@ -351,24 +425,12 @@ export default function RepositoryDetailPage() {
       <ConfirmDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        title="Delete registered policy"
-        description={`Are you sure you want to delete "${policy?.title ?? "this policy"}"? The source draft will be reactivated to "PSR Approved" status and can be re-registered.`}
-        confirmLabel="Delete"
-        variant="danger"
-        loading={deletePolicy.isPending}
-        onConfirm={() => {
-          if (!policyId) return;
-          deletePolicy.mutate(Number(policyId), {
-            onSuccess: () => {
-              toast.success("Policy deleted successfully. Draft has been reactivated.");
-              setShowDeleteDialog(false);
-              router.push("/policies/repository");
-            },
-            onError: (err: any) => {
-              toast.error(err?.message || "Failed to delete policy.");
-            },
-          });
-        }}
+        title="Delete Registered Policy"
+        description={`Are you sure you want to delete "${policy.title}"? This action cannot be undone.`}
+        confirmText="Delete"
+        destructive
+        isPending={deleteMutation.isPending}
+        onConfirm={handleDelete}
       />
     </PageContainer>
   );

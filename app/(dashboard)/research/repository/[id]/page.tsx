@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -22,6 +22,7 @@ import {
   Layers,
   Link2,
   Loader2,
+  MessageSquare,
   Paperclip,
   Pencil,
   Shield,
@@ -33,6 +34,10 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  getDocumentFeedbacks,
+  DocumentFeedbackItem,
+} from "@/api/services/document-feedback.service";
 
 import { DetailLayout, PageContainer } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -247,6 +252,18 @@ export default function ResearchRepositoryDetailPage() {
   const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
   const [previewDialogUrl, setPreviewDialogUrl] = useState<string | null>(null);
   const [previewDialogTitle, setPreviewDialogTitle] = useState("");
+
+  const [feedbackList, setFeedbackList] = useState<DocumentFeedbackItem[]>([]);
+  const [loadingFeedbacks, setLoadingFeedbacks] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    setLoadingFeedbacks(true);
+    getDocumentFeedbacks({ document_id: String(id), document_source: "research_output" })
+      .then((data) => setFeedbackList(data))
+      .catch((err) => console.error("Failed to load research feedback:", err))
+      .finally(() => setLoadingFeedbacks(false));
+  }, [id]);
 
   const handleCopyRef = useCallback((refText: string) => {
     if (!refText) return;
@@ -693,6 +710,15 @@ export default function ResearchRepositoryDetailPage() {
             {documentList.length > 0 && (
               <Badge variant="secondary" className="ml-1 text-[9px] px-1.5 py-0 font-bold">
                 {documentList.length}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="feedback" className="gap-2 text-xs font-semibold px-3 sm:px-4 py-2 sm:py-0 rounded-lg shrink-0">
+            <MessageSquare className="h-3.5 w-3.5" />
+            Reader Feedback
+            {feedbackList.length > 0 && (
+              <Badge variant="secondary" className="ml-1 text-[9px] px-1.5 py-0 font-bold">
+                {feedbackList.length}
               </Badge>
             )}
           </TabsTrigger>
@@ -1233,6 +1259,65 @@ export default function ResearchRepositoryDetailPage() {
                   />
                 </div>
               ) : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ── Tab 5: Public Reader Feedback ────────────────────────────────────────── */}
+        <TabsContent value="feedback" className="pt-5 space-y-6">
+          <Card className="border border-muted-foreground/15 shadow-sm">
+            <CardHeader className="pb-3 border-b bg-slate-50/50 dark:bg-slate-900/30 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base font-bold flex items-center gap-2 text-foreground">
+                <MessageSquare className="h-4.5 w-4.5 text-primary" />
+                Public Reader Feedback & Comments ({feedbackList.length})
+              </CardTitle>
+              <Badge variant="outline" className="text-[10px] font-semibold">
+                Public Reader Feedback
+              </Badge>
+            </CardHeader>
+            <CardContent className="pt-6 space-y-4 p-6 md:p-8">
+              {loadingFeedbacks ? (
+                <div className="py-12 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Loading reader feedback...
+                </div>
+              ) : feedbackList.length === 0 ? (
+                <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-6">
+                  No public reader feedback submitted for this research output yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {feedbackList.map((fb) => (
+                    <div key={fb.id} className="p-4 rounded-2xl border border-border/50 bg-card/70 space-y-2 shadow-2xs hover:border-border transition-all text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar className="h-7 w-7 border border-border/50 shrink-0">
+                            <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-semibold">
+                              {(fb.organization_name || fb.organizationName || "O").slice(0, 2).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <span className="text-xs font-semibold text-foreground leading-none block">
+                              {fb.organization_name || fb.organizationName}
+                            </span>
+                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                              <span className="font-medium text-foreground/70">Purpose: </span>
+                              {fb.usage_purpose || fb.usagePurpose}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground/70 font-mono shrink-0">
+                          {fb.submitted_at ? new Date(fb.submitted_at).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+
+                      <p className="text-xs sm:text-sm text-foreground/85 leading-relaxed font-normal pt-1.5 border-t border-border/30">
+                        {fb.feedback}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

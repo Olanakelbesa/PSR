@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/axios";
 import { API_ENDPOINTS } from "@/api/endpoints";
 import { invalidateDashboardAnalytics } from "@/lib/queries/dashboard";
-import { resolveFileUrl } from "@/lib/utils/resolve-file-url";
+import { resolveFileUrl, extractFileName } from "@/lib/utils/resolve-file-url";
 
 export interface PolicyRepositoryItem {
   id: number;
@@ -186,7 +186,7 @@ function isPublishedStatus(value?: string): boolean {
 
 export function mapPolicyRepositoryDetail(
   detail: PolicyRepositoryDetail,
-  extractName: (path?: string | null) => string,
+  extractName: (path?: string | null) => string = extractFileName,
 ): PolicyRepositoryViewModel {
   const { overview, registryMetadata, publicationStatus, thematicAreas } =
     detail;
