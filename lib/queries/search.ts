@@ -5,6 +5,8 @@ import { API_ENDPOINTS } from "@/api/endpoints";
 export interface SearchResultItem {
   id: number;
   source: "policy_repository" | "research_output";
+  source_type?: "policy" | "proposal" | "external_research" | string;
+  is_external?: boolean;
   title: string;
   subtitle: string;
   snippet: string;

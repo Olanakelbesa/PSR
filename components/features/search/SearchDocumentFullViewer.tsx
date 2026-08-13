@@ -408,6 +408,18 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
 
   const isPolicy = document.source === "policy_repository";
   const meta = document.metadata || {};
+  const isExternal =
+    !isPolicy &&
+    Boolean(
+      document.is_external ||
+        document.source_type === "external_research" ||
+        meta.is_external ||
+        meta.source_type === "external_research" ||
+        meta.external_research_id ||
+        meta.external_research ||
+        meta.authors ||
+        meta.institution,
+    );
   const abstractText = meta.abstract || (isPolicy ? meta.executive_summary : "") || "";
   const execSummaryText = meta.executive_summary || "";
   const organization = cleanOrgName(meta.organization) || cleanOrgName(document.subtitle) || null;
@@ -421,7 +433,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
   const rawFiles: Array<{ label: string; url: string; type: string; grade?: string }> =
     meta.public_files && Array.isArray(meta.public_files) && meta.public_files.length > 0
       ? meta.public_files.map((f: any) => ({
-        label: f.label || (f.type === "link" ? "External Publication Link" : "Document File"),
+        label: f.label || (f.type === "link" ? (isExternal ? "External Publication Link" : "Publication Link") : "Document File"),
         url: f.url,
         type: f.type || (checkIsLink(f) ? "link" : "pdf"),
         grade: f.grade,
@@ -443,7 +455,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
       rawFiles.push({ label: "Supplementary Document", url: meta.supplementary_url, type: "pdf" });
     }
     if (rawExtLink && rawExtLink !== "#" && !rawFiles.some((f) => f.url === rawExtLink)) {
-      rawFiles.push({ label: "External Publication Link", url: rawExtLink, type: "link" });
+      rawFiles.push({ label: isExternal ? "External Publication Link" : "Publication Link", url: rawExtLink, type: "link" });
     }
   }
 
@@ -562,14 +574,19 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
             <span className="hidden sm:inline">Back to Search</span>
           </Button>
           <Separator orientation="vertical" className="h-5 shrink-0 hidden sm:block" />
-          <Badge
-            className={`shrink-0 rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${isPolicy
-              ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
-              : "bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20"
-              }`}
-          >
-            {isPolicy ? "Policy" : "Research"}
-          </Badge>
+          {isPolicy ? (
+            <Badge className="shrink-0 rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+              Policy
+            </Badge>
+          ) : isExternal ? (
+            <Badge className="shrink-0 rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
+              External Research
+            </Badge>
+          ) : (
+            <Badge className="shrink-0 rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+              Internal Research
+            </Badge>
+          )}
           <span className="text-xs font-semibold text-foreground truncate hidden md:block max-w-md">
             {document.title}
           </span>
@@ -588,7 +605,9 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
               className="rounded-xl text-xs font-semibold gap-1.5 h-8 border-primary/30 text-primary hover:bg-primary/10"
             >
               <Globe className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">External Publication</span>
+              <span className="hidden sm:inline">
+                {isExternal ? "External Publication" : "Publication Link"}
+              </span>
             </Button>
           )}
 
@@ -661,9 +680,19 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
             <div className="bg-gradient-to-br from-card via-card to-muted/30 p-6 sm:p-8 lg:p-10">
               {/* Meta row */}
               <div className="flex flex-wrap items-center gap-2 mb-4">
-                <Badge variant="outline" className="rounded-lg text-[10px] font-bold uppercase tracking-wide px-2.5">
-                  {document.document_type}
-                </Badge>
+                {isPolicy ? (
+                  <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                    Policy
+                  </Badge>
+                ) : isExternal ? (
+                  <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
+                    External Research
+                  </Badge>
+                ) : (
+                  <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+                    Internal Research
+                  </Badge>
+                )}
                 <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-primary/70" />
                   {formatDate(document.date)}

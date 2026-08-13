@@ -81,14 +81,20 @@ function getAccessBadgeClass(accessLevel?: string) {
     : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20";
 }
 
-function getSourceBadgeClass(source?: string) {
-  return source === "research_output"
-    ? "bg-violet-500/10 text-violet-600 border-violet-500/20"
-    : "bg-primary/10 text-primary border-primary/20";
+function getSourceBadgeClass(item: SearchResultItem) {
+  if (item.source === "policy_repository") {
+    return "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20";
+  }
+  const isExt = item.is_external || item.source_type === "external_research" || item.metadata?.is_external || item.metadata?.source_type === "external_research";
+  return isExt
+    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20"
+    : "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20";
 }
 
-function getSourceLabel(source?: string) {
-  return source === "research_output" ? "Research" : "Policy";
+function getSourceLabel(item: SearchResultItem) {
+  if (item.source === "policy_repository") return "Policy";
+  const isExt = item.is_external || item.source_type === "external_research" || item.metadata?.is_external || item.metadata?.source_type === "external_research";
+  return isExt ? "External Research" : "Internal Research";
 }
 
 function isPublishedPolicy(item: SearchResultItem) {
@@ -445,13 +451,10 @@ export default function PublicPublicationsPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge
                                 className={`border text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg ${getSourceBadgeClass(
-                                  pub.source,
+                                  pub,
                                 )}`}
                               >
-                                {getSourceLabel(pub.source)}
-                              </Badge>
-                              <Badge className="bg-primary/5 text-primary border-primary/20 text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg">
-                                {pub.document_type || "Document"}
+                                {getSourceLabel(pub)}
                               </Badge>
                               <Badge
                                 className={`border text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-lg ${getAccessBadgeClass(

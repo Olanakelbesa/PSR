@@ -11,7 +11,6 @@ import {
   Download,
   ExternalLink,
   Loader2,
-  MessageSquare,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -19,7 +18,6 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Card,
   CardContent,
@@ -241,63 +239,12 @@ export default function RegisteredPolicyDetailPage() {
     >
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-6">
-          <DraftTabs draft={policy} mode="repository" />
-
-          {/* Reader Feedback Card */}
-          <Card className="border border-border/80 shadow-xs">
-            <CardHeader className="border-b bg-muted/30 pb-3 flex flex-row items-center justify-between space-y-0">
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                Public Reader Feedback & Comments ({feedbacks.length})
-              </CardTitle>
-              <Badge variant="outline" className="text-[10px] font-semibold">
-                Public Reader Feedback
-              </Badge>
-            </CardHeader>
-            <CardContent className="p-6">
-              {loadingFeedbacks ? (
-                <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                  Loading reader feedback...
-                </div>
-              ) : feedbacks.length === 0 ? (
-                <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
-                  No public reader feedback submitted for this policy document yet.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {feedbacks.map((fb) => (
-                    <div key={fb.id} className="p-4 rounded-2xl border border-border/50 bg-card/70 space-y-2 shadow-2xs hover:border-border transition-all text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <Avatar className="h-7 w-7 border border-border/50 shrink-0">
-                            <AvatarFallback className="bg-primary/10 text-primary text-[10px] font-semibold">
-                              {(fb.organization_name || fb.organizationName || "O").slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <span className="text-xs font-semibold text-foreground leading-none block">
-                              {fb.organization_name || fb.organizationName}
-                            </span>
-                            <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                              <span className="font-medium text-foreground/70">Purpose: </span>
-                              {fb.usage_purpose || fb.usagePurpose}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] text-muted-foreground/70 font-mono shrink-0">
-                          {fb.submitted_at ? new Date(fb.submitted_at).toLocaleDateString() : ""}
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-sm text-foreground/85 leading-relaxed font-normal pt-1.5 border-t border-border/30">
-                        {fb.feedback}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <DraftTabs
+            draft={policy}
+            mode="repository"
+            publicFeedbacks={feedbacks}
+            loadingPublicFeedbacks={loadingFeedbacks}
+          />
         </div>
 
         <aside className="space-y-6 text-sm lg:sticky lg:top-20">

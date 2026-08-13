@@ -537,13 +537,28 @@ export default function PremiumSearchPage() {
                         <CardContent className="p-6 space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge className={`rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${isPolicy ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20" : "bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20"
-                                }`}>
-                                {isPolicy ? "Policy" : "Research"}
-                              </Badge>
-                              <Badge className="bg-muted text-muted-foreground border border-border rounded-md px-2 py-0.5 text-[9px] font-bold">
-                                {item.document_type}
-                              </Badge>
+                              {(() => {
+                                const isExt = item.is_external || item.source_type === "external_research" || item.metadata?.is_external || item.metadata?.source_type === "external_research";
+                                if (isPolicy) {
+                                  return (
+                                    <Badge className="rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                      Policy
+                                    </Badge>
+                                  );
+                                }
+                                if (isExt) {
+                                  return (
+                                    <Badge className="rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
+                                      External Research
+                                    </Badge>
+                                  );
+                                }
+                                return (
+                                  <Badge className="rounded-md px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+                                    Internal Research
+                                  </Badge>
+                                );
+                              })()}
                               <span className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 font-mono">
                                 <Calendar className="w-3.5 h-3.5 text-primary/70" />
                                 {formatDate(item.date)}

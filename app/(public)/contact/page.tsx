@@ -4,38 +4,55 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Building,
+  Clock,
   FileUp,
+  Globe,
   Mail,
+  MapPin,
+  MessageSquare,
+  Phone,
   Send,
   Sparkles,
+  CheckCircle2,
+  AlertCircle,
+  Copy,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { createContactUsMessage } from "@/api/services/contact-us.service";
-
-const contactChannels = [
-  {
-    icon: Mail,
-    label: "Email",
-    value: "support@psr.global",
-  },
-];
+import { usePublicSettings, getSettingValue } from "@/lib/queries/settings";
 
 export default function ContactPage() {
+  const { data: settingsData } = usePublicSettings();
+  const settings = settingsData?.settings;
+
+  const contactEmail = getSettingValue(settings, "contact_email", "info@moh.gov.et");
+  const contactPhone = getSettingValue(settings, "contact_phone", "+251 11 551 7000");
+  const contactAddress = getSettingValue(settings, "contact_address", "Sudan Street, P.O. Box 1234, Addis Ababa, Ethiopia");
+  const workingHours = getSettingValue(settings, "working_hours", "Monday - Friday: 8:30 AM - 5:30 PM (EAT)");
+  const supportEmail = getSettingValue(settings, "support_email", "support@moh.gov.et");
+  const facebookUrl = getSettingValue(settings, "facebook_url", "");
+  const twitterUrl = getSettingValue(settings, "twitter_url", "");
+  const linkedinUrl = getSettingValue(settings, "linkedin_url", "");
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const handleCopyEmail = (email: string) => {
+    void navigator.clipboard.writeText(email);
+    setCopiedEmail(true);
+    setTimeout(() => setCopiedEmail(false), 2000);
+  };
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,9 +75,9 @@ export default function ContactPage() {
     };
 
     try {
-      const created = await createContactUsMessage(payload);
+      await createContactUsMessage(payload);
       setSuccessMessage(
-        "Message submitted successfully. Our team will respond shortly.",
+        "Thank you! Your message has been received. Our team will get back to you shortly.",
       );
       form.reset();
       setAttachmentName(null);
@@ -69,92 +86,243 @@ export default function ContactPage() {
         error && typeof error === "object" && "message" in error
           ? String((error as { message?: unknown }).message ?? "")
           : "";
-      setErrorMessage(message || "We could not submit your request right now.");
+      setErrorMessage(message || "Could not submit message. Please try again later.");
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(14,165,233,0.10),_transparent_32%),linear-gradient(to_bottom,_hsl(var(--background)),_hsl(var(--background)))] text-foreground">
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-        <div className="absolute -top-24 right-[-6rem] h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-24 left-[-5rem] h-72 w-72 rounded-full bg-cyan-500/10 blur-3xl" />
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background text-foreground py-8 sm:py-12">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl w-full space-y-8 sm:space-y-10">
 
-        <div className="container mx-auto px-4 py-16 md:py-20">
-          <div className="mx-auto max-w-4xl space-y-6 sm:space-y-8">
-            <div className="space-y-3 text-center">
-              <h1 className="text-3xl font-black tracking-tight leading-[0.95] sm:text-4xl md:text-6xl">
-                Contact us
-              </h1>
-              <p className="mx-auto max-w-xl text-sm leading-relaxed text-muted-foreground font-medium sm:text-base md:text-lg">
-                Send your message using the form below.
-              </p>
+        {/* ── HEADER SECTION ── */}
+        <div className="space-y-2 max-w-3xl">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight text-foreground">
+            Contact Us
+          </h1>
+          <p className="text-sm sm:text-base text-muted-foreground font-medium leading-relaxed">
+            Have questions regarding policy documents, research grants, or system access? Reach out to our team or send us a message directly.
+          </p>
+        </div>
+
+        {/* ── 2-COLUMN MAIN CONTENT GRID ── */}
+        <div className="grid gap-8 lg:grid-cols-12 items-start">
+
+          {/* ── LEFT COLUMN (5 cols): Dynamic Office Channels ── */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="space-y-3">
+              <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground px-1">
+                Official Channels
+              </h2>
+
+              {/* Email Card */}
+              <Card className="border border-border/70 bg-card/70 backdrop-blur rounded-3xl p-5 shadow-xs hover:border-primary/30 transition-all">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                    <Mail className="h-5.5 w-5.5" />
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Email Address
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyEmail(contactEmail)}
+                        className="text-[10px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedEmail ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                        {copiedEmail ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                    <a
+                      href={`mailto:${contactEmail}`}
+                      className="text-sm font-semibold text-foreground hover:text-primary transition-colors block truncate"
+                    >
+                      {contactEmail}
+                    </a>
+                    {supportEmail && supportEmail !== contactEmail && (
+                      <p className="text-xs text-muted-foreground font-medium truncate pt-0.5">
+                        Support: <a href={`mailto:${supportEmail}`} className="hover:underline text-foreground">{supportEmail}</a>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </Card>
+
+              {/* Phone Card */}
+              <Card className="border border-border/70 bg-card/70 backdrop-blur rounded-3xl p-5 shadow-xs hover:border-primary/30 transition-all">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                    <Phone className="h-5.5 w-5.5" />
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Phone Number
+                    </h3>
+                    <a
+                      href={`tel:${contactPhone}`}
+                      className="text-sm font-semibold text-foreground hover:text-primary transition-colors block truncate"
+                    >
+                      {contactPhone}
+                    </a>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Physical Address Card */}
+              <Card className="border border-border/70 bg-card/70 backdrop-blur rounded-3xl p-5 shadow-xs hover:border-primary/30 transition-all">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                    <MapPin className="h-5.5 w-5.5" />
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Headquarters Address
+                    </h3>
+                    <p className="text-sm font-semibold text-foreground leading-snug">
+                      {contactAddress}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Office Hours Card */}
+              <Card className="border border-border/70 bg-card/70 backdrop-blur rounded-3xl p-5 shadow-xs hover:border-primary/30 transition-all">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    <Clock className="h-5.5 w-5.5" />
+                  </div>
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Office Working Hours
+                    </h3>
+                    <p className="text-sm font-semibold text-foreground leading-snug">
+                      {workingHours}
+                    </p>
+                  </div>
+                </div>
+              </Card>
             </div>
 
-            <Card className="border-border/70 bg-card/90 shadow-2xl backdrop-blur overflow-hidden">
-              <div className="h-1 bg-gradient-to-r from-primary via-cyan-500 to-emerald-400" />
-              <CardHeader className="space-y-2 border-b border-border/70 px-4 pt-5 pb-4 sm:px-6 md:px-8">
-                <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.24em] text-muted-foreground">
-                  <Send className="h-4 w-4 text-primary" />
-                  Contact form
+            {/* Social Media Links (if configured) */}
+            {(facebookUrl || twitterUrl || linkedinUrl) && (
+              <div className="pt-2 space-y-2">
+                <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground px-1">
+                  Connect With Us
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  {facebookUrl && (
+                    <Button asChild variant="outline" size="sm" className="rounded-xl text-xs font-bold gap-1.5 border-border/70">
+                      <a href={facebookUrl} target="_blank" rel="noopener noreferrer">
+                        <Globe className="h-3.5 w-3.5 text-blue-600" /> Facebook
+                      </a>
+                    </Button>
+                  )}
+                  {twitterUrl && (
+                    <Button asChild variant="outline" size="sm" className="rounded-xl text-xs font-bold gap-1.5 border-border/70">
+                      <a href={twitterUrl} target="_blank" rel="noopener noreferrer">
+                        <Globe className="h-3.5 w-3.5 text-sky-500" /> Twitter / X
+                      </a>
+                    </Button>
+                  )}
+                  {linkedinUrl && (
+                    <Button asChild variant="outline" size="sm" className="rounded-xl text-xs font-bold gap-1.5 border-border/70">
+                      <a href={linkedinUrl} target="_blank" rel="noopener noreferrer">
+                        <Globe className="h-3.5 w-3.5 text-blue-700" /> LinkedIn
+                      </a>
+                    </Button>
+                  )}
                 </div>
-                <CardTitle className="text-2xl font-black tracking-tight">
-                  Start your message
-                </CardTitle>
-                <CardDescription>
-                  Keep it brief or include attachments if you need a faster response.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="px-4 py-5 sm:px-6 sm:py-6 md:px-8 md:py-8">
+              </div>
+            )}
+          </div>
+
+          {/* ── RIGHT COLUMN (7 cols): Sleek Form ── */}
+          <div className="lg:col-span-7">
+            <Card className="border border-border/70 bg-card/80 backdrop-blur rounded-3xl shadow-xl overflow-hidden">
+              <div className="h-1 bg-gradient-to-r from-primary via-cyan-500 to-indigo-500" />
+              
+              <CardContent className="p-6 sm:p-8">
                 <form className="space-y-5" onSubmit={handleSubmit}>
+                  
+                  {/* Name & Email Row */}
                   <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
-                    <div className="space-y-2.5">
-                      <Label htmlFor="name">Full name</Label>
-                      <Input id="name" name="name" placeholder="Your name" required />
+                    <div className="space-y-2">
+                      <Label htmlFor="name" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Full Name <span className="text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="name"
+                        name="name"
+                        placeholder="Your full name"
+                        className="h-11 rounded-2xl bg-background border-border/70 text-sm font-medium focus-visible:ring-primary/30"
+                        required
+                      />
                     </div>
-                    <div className="space-y-2.5">
-                      <Label htmlFor="email">Email address</Label>
+                    <div className="space-y-2">
+                      <Label htmlFor="email" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Email Address <span className="text-red-500">*</span>
+                      </Label>
                       <Input
                         id="email"
                         name="email"
                         type="email"
-                        placeholder="you@example.com"
+                        placeholder="name@example.com"
+                        className="h-11 rounded-2xl bg-background border-border/70 text-sm font-medium focus-visible:ring-primary/30"
                         required
                       />
                     </div>
                   </div>
 
+                  {/* Phone & Subject Row */}
                   <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
-                    <div className="space-y-2.5">
-                      <Label htmlFor="phone">Phone number</Label>
-                      <Input id="phone" name="phone" placeholder="Optional" />
+                    <div className="space-y-2">
+                      <Label htmlFor="phone" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Phone Number <span className="text-muted-foreground text-[10px] font-normal">(Optional)</span>
+                      </Label>
+                      <Input
+                        id="phone"
+                        name="phone"
+                        placeholder="+251..."
+                        className="h-11 rounded-2xl bg-background border-border/70 text-sm font-medium focus-visible:ring-primary/30"
+                      />
                     </div>
-                    <div className="space-y-2.5">
-                      <Label htmlFor="subject">Subject</Label>
+                    <div className="space-y-2">
+                      <Label htmlFor="subject" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Subject <span className="text-red-500">*</span>
+                      </Label>
                       <Input
                         id="subject"
                         name="subject"
-                        placeholder="What do you need help with?"
+                        placeholder="e.g. Policy Query, Technical Issue"
+                        className="h-11 rounded-2xl bg-background border-border/70 text-sm font-medium focus-visible:ring-primary/30"
                         required
                       />
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">
-                    <Label htmlFor="message">Message</Label>
+                  {/* Message Field */}
+                  <div className="space-y-2">
+                    <Label htmlFor="message" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Your Message <span className="text-red-500">*</span>
+                    </Label>
                     <Textarea
                       id="message"
                       name="message"
-                      placeholder="Describe your request, issue, or follow-up details..."
-                      rows={7}
+                      placeholder="Write your message or detailed inquiry here..."
+                      rows={5}
+                      className="rounded-2xl bg-background border-border/70 text-sm font-medium focus-visible:ring-primary/30 resize-none p-4"
                       required
                     />
                   </div>
 
-                  <div className="space-y-2.5">
-                    <Label htmlFor="attachment">Attachment</Label>
+                  {/* Attachment Pill */}
+                  <div className="space-y-2">
+                    <Label htmlFor="attachment" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      File Attachment <span className="text-muted-foreground text-[10px] font-normal">(Optional)</span>
+                    </Label>
                     <input
                       ref={fileInputRef}
                       id="attachment"
@@ -169,69 +337,67 @@ export default function ContactPage() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex w-full flex-col items-start justify-between gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/25 px-4 py-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 sm:flex-row sm:items-center sm:gap-4"
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/20 px-4 py-3.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
                     >
-                      <span className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-background text-primary shadow-sm">
+                      <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-background text-primary shadow-xs border border-border/60">
                           <FileUp className="h-4 w-4" />
-                        </span>
-                        <span className="flex flex-col">
-                          <span className="font-semibold text-foreground">
-                            {attachmentName ?? "Choose a file"}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            PDF, image, or document attachment
-                          </span>
-                        </span>
-                      </span>
-                      <span className="text-xs font-bold uppercase tracking-[0.22em] text-muted-foreground sm:ml-auto">
-                        Browse
-                      </span>
+                        </div>
+                        <div className="truncate">
+                          <p className="text-xs font-bold text-foreground truncate">
+                            {attachmentName ?? "Attach a file"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground font-medium">
+                            PDF, Word document, or image (max 10MB)
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] font-bold uppercase tracking-wider rounded-lg shrink-0">
+                        {attachmentName ? "Change" : "Browse"}
+                      </Badge>
                     </button>
                   </div>
 
-                  {errorMessage ? (
-                    <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                      {errorMessage}
+                  {/* Feedback Banners */}
+                  {errorMessage && (
+                    <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-xs font-semibold text-red-600 dark:text-red-400 flex items-center gap-2.5">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{errorMessage}</span>
                     </div>
-                  ) : null}
+                  )}
 
-                  {successMessage ? (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-                      {successMessage}
+                  {successMessage && (
+                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                      <span>{successMessage}</span>
                     </div>
-                  ) : null}
+                  )}
 
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center pt-1">
-                    <Button
-                      type="submit"
-                      size="lg"
-                      className="h-12 flex-1 rounded-2xl font-bold"
-                      disabled={isSubmitting}
-                    >
-                      {isSubmitting ? "Submitting..." : "Send message"}
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
-                  </div>
+                  {/* Action Button */}
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full h-12 rounded-2xl font-bold gap-2 text-sm shadow-md hover:shadow-lg transition-all"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? (
+                      "Submitting Message..."
+                    ) : (
+                      <>
+                        Send Message
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+
                 </form>
               </CardContent>
             </Card>
-
-            <div className="flex flex-col items-center gap-3 pt-2 text-center">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Mail className="h-4 w-4 text-primary" />
-                <span>{contactChannels[0].value}</span>
-              </div>
-              <Button asChild variant="outline" className="rounded-2xl font-bold">
-                <Link href="/">
-                  Back to home
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
           </div>
+
         </div>
-      </section>
+
+      </div>
     </div>
   );
 }
