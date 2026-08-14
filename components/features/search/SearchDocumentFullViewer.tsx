@@ -406,20 +406,47 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
 
   if (!document) return null;
 
-  const isPolicy = document.source === "policy_repository";
   const meta = document.metadata || {};
+  const isPolicy =
+    document.source === "policy_repository" ||
+    document.source_type === "policy" ||
+    meta.source_type === "policy_repository" ||
+    meta.source_type === "policy";
+
   const isExternal =
     !isPolicy &&
     Boolean(
-      document.is_external ||
-        document.source_type === "external_research" ||
-        meta.is_external ||
+      document.is_external ??
+      meta.is_external ??
+      (document.source_type === "external_research" ||
+        document.source === "external_research" ||
         meta.source_type === "external_research" ||
         meta.external_research_id ||
-        meta.external_research ||
-        meta.authors ||
-        meta.institution,
+        meta.external_research)
     );
+
+  const serialVal = isPolicy
+    ? (meta.serial_number || meta.serialNumber || meta.serial_no || meta.serial || (document as any).serial_number || (document as any).serialNumber || null)
+    : null;
+
+  const sourceBadgeLabel = isPolicy
+    ? "Policy"
+    : isExternal
+    ? "External Research"
+    : "Internal Research";
+
+  const sourceIndexLabel = isPolicy
+    ? "Policy Repository"
+    : isExternal
+    ? "External Research"
+    : "Internal Research";
+
+  const rawDocType = document.document_type?.trim();
+  const displayDocType =
+    rawDocType &&
+    !["policy_repository", "research_output", "document"].includes(rawDocType.toLowerCase())
+      ? rawDocType
+      : sourceBadgeLabel;
   const abstractText = meta.abstract || (isPolicy ? meta.executive_summary : "") || "";
   const execSummaryText = meta.executive_summary || "";
   const organization = cleanOrgName(meta.organization) || cleanOrgName(document.subtitle) || null;
@@ -549,7 +576,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
   const tabs = [
     { value: "overview", label: "Overview", icon: BookOpen },
     { value: "files", label: `${dynamicFilesTabLabel} (${publicFiles.length})`, icon: Paperclip },
-    { value: "feedback", label: `Reader Feedback (${feedbacksList.length})`, icon: MessageSquare },
+    { value: "feedback", label: `Feedback (${feedbacksList.length})`, icon: MessageSquare },
   ];
 
   return (
@@ -682,15 +709,15 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
               <div className="flex flex-wrap items-center gap-2 mb-4">
                 {isPolicy ? (
                   <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                    Policy
+                    {sourceBadgeLabel}
                   </Badge>
                 ) : isExternal ? (
                   <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
-                    External Research
+                    {sourceBadgeLabel}
                   </Badge>
                 ) : (
                   <Badge className="rounded-lg text-[10px] font-extrabold uppercase tracking-wide px-2.5 py-0.5 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
-                    Internal Research
+                    {sourceBadgeLabel}
                   </Badge>
                 )}
                 <span className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -886,10 +913,10 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                       <div>
                         <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
                           <MessageSquare className="h-4 w-4 text-primary" />
-                          Post Reader Feedback
+                          Share Your Feedback
                         </h2>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          Share your organization&apos;s feedback and how this document was used (No login required).
+                          Share your feedback and how this document was used (No login required).
                         </p>
                       </div>
                     </div>
@@ -906,7 +933,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-foreground/80 flex items-center gap-1.5">
                           <Building className="h-3.5 w-3.5 text-primary" />
-                          Name of Organization <span className="text-red-500/80">*</span>
+                          Organization <span className="text-red-500/80">*</span>
                         </label>
                         <Input
                           required
@@ -975,7 +1002,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                        Public Feedback & Reader Comments ({feedbacksList.length})
+                        Public Feedback ({feedbacksList.length})
                       </h3>
                     </div>
 
@@ -1095,13 +1122,12 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                   </div>
                   <div className="px-4 pb-2 pt-1">
                     {organization && <MetaRow label="Organization" value={organization} />}
-                    <MetaRow label="Source Index" value={document.source?.replace("_", " ")} />
-                    <MetaRow label="Access Level" value={document.access_level} accent />
-                    <MetaRow label="Document Type" value={document.document_type} />
+                    <MetaRow label="Source Index" value={sourceIndexLabel} />
+                    {/* <MetaRow label="Access Level" value={document.access_level} accent /> */}
+                    <MetaRow label="Document Type" value={displayDocType} />
                     <MetaRow label="Total Downloads" value={localDownloadCount} accent />
                     <MetaRow label="Published" value={formatDate(document.date)} />
-                    {meta.serial_number && <MetaRow label="Serial No." value={meta.serial_number} />}
-                    {meta.version_code && <MetaRow label="Version Code" value={meta.version_code} />}
+                    {serialVal && <MetaRow label="Serial No." value={serialVal} />}
                     {meta.reference_number && <MetaRow label="Ref Number" value={meta.reference_number} />}
                     {doi && <MetaRow label="DOI" value={doi} />}
                     {ndmcRef && <MetaRow label="NDMC Ref" value={ndmcRef} />}

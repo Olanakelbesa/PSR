@@ -1,9 +1,9 @@
 "use client";
 
-import { 
-  FileText, 
-  ClipboardCheck, 
-  Clock, 
+import {
+  FileText,
+  ClipboardCheck,
+  Clock,
   Activity,
   MessageSquare,
   Loader2,
@@ -58,7 +58,7 @@ export function DraftTabs({
         )}
         {isRepository && (
           <TabsTrigger value="reader-feedback" className="gap-2">
-            <MessageSquare className="h-4 w-4" /> Reader Feedback
+            <MessageSquare className="h-4 w-4" /> Feedback
             {publicFeedbacks && publicFeedbacks.length > 0 && (
               <Badge variant="secondary" className="ml-1 text-[10px] px-1 h-4">
                 {publicFeedbacks.length}
@@ -76,8 +76,8 @@ export function DraftTabs({
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
-        <DraftOverview 
-          executiveSummary={draft.executiveSummary || draft.description} 
+        <DraftOverview
+          executiveSummary={draft.executiveSummary || draft.description}
           metadata={draft}
           mode={mode}
         />
@@ -93,10 +93,10 @@ export function DraftTabs({
                   ? draft.draftFile
                   : draft.documentUrl ?? ""
                 : draft.documentUrl ??
-                    (typeof draft.draftFile === "string"
-                      ? draft.draftFile
-                      : draft.url) ??
-                    "",
+                (typeof draft.draftFile === "string"
+                  ? draft.draftFile
+                  : draft.url) ??
+                "",
             ) ?? ""
           }
           fileName={
@@ -116,28 +116,28 @@ export function DraftTabs({
         </TabsContent>
       )}
 
-      {/* Public Reader Feedback Tab (Repository Mode) */}
+      {/* Public Feedback Tab (Repository Mode) */}
       {isRepository && (
         <TabsContent value="reader-feedback" className="mt-6 space-y-6">
           <Card className="border border-border/80 shadow-xs">
             <CardHeader className="border-b bg-muted/30 pb-3 flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                Public Reader Feedback & Comments ({publicFeedbacks.length})
+                Public Feedback & Comments ({publicFeedbacks.length})
               </CardTitle>
               <Badge variant="outline" className="text-[10px] font-semibold">
-                Public Reader Feedback
+                Public Feedback
               </Badge>
             </CardHeader>
             <CardContent className="p-6">
               {loadingPublicFeedbacks ? (
                 <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                  Loading reader feedback...
+                  Loading feedback...
                 </div>
               ) : publicFeedbacks.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
-                  No public reader feedback submitted for this policy document yet.
+                  No public feedback submitted for this policy document yet.
                 </div>
               ) : (
                 <div className="space-y-3">
