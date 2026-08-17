@@ -4,9 +4,9 @@ import { MAX_CONCEPT_NOTE_SUMMARY_WORDS } from "@/lib/constants";
 export const CONCEPT_NOTE_SUMMARY_TEXTAREA_CLASS =
   "h-72 max-h-72 field-sizing-fixed resize-none overflow-y-auto overflow-x-hidden leading-6";
 
-/** Fixed-height read-only summary panel for detail/review views. */
+/** Fluid read-only summary panel for detail/review views. */
 export const CONCEPT_NOTE_SUMMARY_PANEL_CLASS =
-  "max-h-72 overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap";
+  "rounded-xl border border-border/50 bg-slate-50/50 dark:bg-slate-900/20 p-5 sm:p-6 text-sm leading-relaxed text-slate-700 dark:text-slate-300 w-full max-w-none overflow-hidden space-y-4";
 
 export function countWords(text: string): number {
   const trimmed = text.trim();

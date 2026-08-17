@@ -10,9 +10,24 @@ interface DraftOverviewProps {
   mode?: "draft" | "repository";
 }
 
+function formatParagraphs(text?: string | null): string[] {
+  if (!text) return [];
+  const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const rawParagraphs = clean.split(/\n{2,}/);
+  return rawParagraphs
+    .map((para) => para.replace(/\n+/g, " ").trim())
+    .filter(Boolean);
+}
+
 export function DraftOverview({ executiveSummary, metadata, mode }: DraftOverviewProps) {
   const isRepository = mode === "repository";
   const isDraft = mode === "draft";
+
+  const isHtml = Boolean(
+    executiveSummary &&
+      executiveSummary.includes("<") &&
+      executiveSummary.includes(">")
+  );
 
   return (
     <div className="space-y-6">
@@ -22,10 +37,32 @@ export function DraftOverview({ executiveSummary, metadata, mode }: DraftOvervie
             <FileText className="h-4 w-4 text-primary" /> {isRepository ? "Policy Description" : "Executive Summary"}
           </CardTitle>
         </CardHeader>
-        <CardContent className="pt-5">
-          <p className="text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap">
-            {executiveSummary}
-          </p>
+        <CardContent className="pt-6 p-6 sm:p-8">
+          <div className="rounded-xl border border-border/50 bg-slate-50/50 dark:bg-slate-900/20 p-5 sm:p-6 text-sm leading-relaxed text-slate-700 dark:text-slate-300 w-full max-w-none overflow-hidden space-y-4">
+            {executiveSummary ? (
+              isHtml ? (
+                <div
+                  className="prose prose-sm dark:prose-invert max-w-none w-full text-slate-700 dark:text-slate-300 leading-relaxed"
+                  dangerouslySetInnerHTML={{
+                    __html: executiveSummary,
+                  }}
+                />
+              ) : (
+                formatParagraphs(executiveSummary).map((para, idx) => (
+                  <p
+                    key={idx}
+                    className="leading-relaxed text-sm text-slate-700 dark:text-slate-300 w-full break-words text-justify sm:text-left"
+                  >
+                    {para}
+                  </p>
+                ))
+              )
+            ) : (
+              <p className="text-muted-foreground text-xs italic">
+                No summary provided.
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 

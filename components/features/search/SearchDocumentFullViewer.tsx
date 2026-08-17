@@ -97,10 +97,25 @@ function RichText({ text, className }: { text: string; className?: string }) {
       />
     );
   }
+
+  const paragraphs = text
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split(/\n{2,}/)
+    .map((para) => para.replace(/\n+/g, " ").trim())
+    .filter(Boolean);
+
   return (
-    <p className={`text-sm sm:text-base leading-relaxed whitespace-pre-line ${className ?? ""}`}>
-      {text}
-    </p>
+    <div className={`space-y-3 ${className ?? ""}`}>
+      {paragraphs.map((para, idx) => (
+        <p
+          key={idx}
+          className="text-sm sm:text-base leading-relaxed text-foreground/90 break-words text-justify sm:text-left"
+        >
+          {para}
+        </p>
+      ))}
+    </div>
   );
 }
 /* ──────────────────────────────────────────────────────────────────────── */

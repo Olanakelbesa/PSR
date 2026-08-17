@@ -14,6 +14,9 @@ export const TaxonomyKind = {
   POLICY_DOCUMENT_TYPES: "policy-document-types",
   SUB_THEMATIC_AREAS: "sub-thematic-areas",
   PROPOSAL_TYPES: "proposal-types",
+  PROPOSAL_SUB_TYPES: "proposal-sub-types",
+  ISSUE_TYPES: "issue-types",
+  CLASSIFICATIONS: "classifications",
   IRB_CLEARANCE_TYPES: "irb-clearance-types",
   TEAM_MEMBER_ROLES: "team-member-roles",
   TERMINAL_REPORT_GRADES: "terminal-report-grades",
@@ -30,6 +33,9 @@ const ENDPOINTS: Record<TaxonomyKind, string> = {
   [TaxonomyKind.POLICY_DOCUMENT_TYPES]: API_ENDPOINTS.REFERENCE.POLICY_DOCUMENT_TYPES,
   [TaxonomyKind.SUB_THEMATIC_AREAS]: API_ENDPOINTS.REFERENCE.SUB_THEMATIC_AREAS,
   [TaxonomyKind.PROPOSAL_TYPES]: API_ENDPOINTS.REFERENCE.PROPOSAL_TYPES,
+  [TaxonomyKind.PROPOSAL_SUB_TYPES]: API_ENDPOINTS.REFERENCE.PROPOSAL_SUB_TYPES,
+  [TaxonomyKind.ISSUE_TYPES]: API_ENDPOINTS.REFERENCE.ISSUE_TYPES,
+  [TaxonomyKind.CLASSIFICATIONS]: API_ENDPOINTS.REFERENCE.CLASSIFICATIONS,
   [TaxonomyKind.IRB_CLEARANCE_TYPES]: API_ENDPOINTS.IRB_CLEARANCE_TYPES.LIST,
   [TaxonomyKind.TEAM_MEMBER_ROLES]: API_ENDPOINTS.REFERENCE.TEAM_MEMBER_ROLES,
   [TaxonomyKind.TERMINAL_REPORT_GRADES]: API_ENDPOINTS.TERMINAL_REPORT_GRADES.LIST,
@@ -42,6 +48,7 @@ export const TaxonomyItemSchema = z
     name: z.string(),
     description: z.string().nullable().optional(),
     code: z.string().nullable().optional(),
+    acronym: z.string().nullable().optional(),
     score_value: z
       .union([z.string(), z.number()])
       .nullable()
@@ -52,20 +59,74 @@ export const TaxonomyItemSchema = z
       .nullable()
       .optional()
       .transform((v) => (v != null ? Number(v) : undefined)),
-    thematic_area: z.union([z.string(), z.number()]).nullable().optional(),
+    thematic_area: z.any().optional(),
+    thematicArea: z.any().optional(),
     thematic_area_name: z.string().nullable().optional(),
-    proposaltype: z.union([z.string(), z.number()]).nullable().optional(),
+    proposaltype: z.any().optional(),
+    proposalType: z.any().optional(),
+    proposal_type: z.any().optional(),
+    proposal_type_name: z.string().nullable().optional(),
+    issue_type: z.any().optional(),
+    issueType: z.any().optional(),
+    issue_type_id: z.any().optional(),
+    issueTypeId: z.any().optional(),
+    issue_type_name: z.string().nullable().optional(),
+    issue_type_acronym: z.string().nullable().optional(),
     is_active: z.boolean().nullable().optional(),
     isActive: z.boolean().nullable().optional(),
     active: z.boolean().nullable().optional(),
   })
-  .transform((item) => ({
-    ...item,
-    score_value: item.score_value ?? item.scoreValue ?? 0,
-    scoreValue: item.scoreValue ?? item.score_value ?? 0,
-    is_active: item.is_active ?? item.isActive ?? item.active ?? true,
-    isActive: item.isActive ?? item.is_active ?? item.active ?? true,
-  }));
+  .transform((item) => {
+    // 1. Resolve thematic_area ID
+    let resolvedThematicArea: number | string | undefined = undefined;
+    const rawThematic = item.thematic_area ?? item.thematicArea;
+    if (rawThematic != null) {
+      if (typeof rawThematic === "object" && "id" in rawThematic) {
+        resolvedThematicArea = rawThematic.id;
+      } else {
+        resolvedThematicArea = rawThematic;
+      }
+    }
+
+    // 2. Resolve proposaltype ID
+    let resolvedProposalType: number | string | undefined = undefined;
+    const rawProposalType = item.proposaltype ?? item.proposalType ?? item.proposal_type;
+    if (rawProposalType != null) {
+      if (typeof rawProposalType === "object" && "id" in rawProposalType) {
+        resolvedProposalType = rawProposalType.id;
+      } else {
+        resolvedProposalType = rawProposalType;
+      }
+    }
+
+    // 3. Resolve issue_type ID and names
+    let resolvedIssueType: number | string | undefined = undefined;
+    let resolvedIssueTypeName: string | undefined = item.issue_type_name;
+    let resolvedIssueTypeAcronym: string | undefined = item.issue_type_acronym;
+    const rawIssue = item.issue_type ?? item.issueType ?? item.issue_type_id ?? item.issueTypeId;
+    if (rawIssue != null) {
+      if (typeof rawIssue === "object" && "id" in rawIssue) {
+        resolvedIssueType = rawIssue.id;
+        if (rawIssue.name) resolvedIssueTypeName = rawIssue.name;
+        if (rawIssue.acronym) resolvedIssueTypeAcronym = rawIssue.acronym;
+      } else {
+        resolvedIssueType = rawIssue;
+      }
+    }
+
+    return {
+      ...item,
+      thematic_area: resolvedThematicArea != null ? String(resolvedThematicArea) : undefined,
+      proposaltype: resolvedProposalType != null ? String(resolvedProposalType) : undefined,
+      issue_type: resolvedIssueType != null ? String(resolvedIssueType) : undefined,
+      issue_type_name: resolvedIssueTypeName,
+      issue_type_acronym: resolvedIssueTypeAcronym,
+      score_value: item.score_value ?? item.scoreValue ?? 0,
+      scoreValue: item.scoreValue ?? item.score_value ?? 0,
+      is_active: item.is_active ?? item.isActive ?? item.active ?? true,
+      isActive: item.isActive ?? item.is_active ?? item.active ?? true,
+    };
+  });
 
 export type TaxonomyItem = z.infer<typeof TaxonomyItemSchema>;
 
@@ -79,9 +140,11 @@ export interface TaxonomyWritePayload {
   name: string;
   description?: string | null;
   code?: string;
+  acronym?: string;
   score_value?: number;
   thematic_area?: number | null;
   proposaltype?: number | null;
+  issue_type?: number | null;
   is_active?: boolean;
   active?: boolean;
 }
@@ -135,11 +198,35 @@ function toBackendPayload(kind: TaxonomyKind, payload: TaxonomyWritePayload) {
     return { name: payload.name };
   }
 
+  if (kind === TaxonomyKind.ISSUE_TYPES) {
+    return {
+      name: payload.name,
+      acronym: payload.acronym ?? "",
+    };
+  }
+
+  if (kind === TaxonomyKind.CLASSIFICATIONS) {
+    return {
+      name: payload.name,
+      code: payload.code ?? "",
+      issue_type: payload.issue_type != null ? Number(payload.issue_type) : null,
+      description: payload.description ?? "",
+    };
+  }
+
   if (kind === TaxonomyKind.SUB_THEMATIC_AREAS) {
     return {
       name: payload.name,
       description: payload.description ?? "",
       thematic_area: payload.thematic_area ?? null,
+    };
+  }
+
+  if (kind === TaxonomyKind.PROPOSAL_SUB_TYPES) {
+    return {
+      name: payload.name,
+      description: payload.description ?? "",
+      proposaltype: payload.proposaltype ?? null,
     };
   }
 

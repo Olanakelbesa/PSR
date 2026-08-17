@@ -185,27 +185,38 @@ function isPublishedStatus(value?: string): boolean {
 }
 
 export function mapPolicyRepositoryDetail(
-  detail: PolicyRepositoryDetail,
+  detail: PolicyRepositoryDetail | { data: PolicyRepositoryDetail } | any,
   extractName: (path?: string | null) => string = extractFileName,
 ): PolicyRepositoryViewModel {
+  const root = detail?.data ?? detail ?? {};
   const { overview, registryMetadata, publicationStatus, thematicAreas } =
-    detail;
+    root;
 
-  const draftFile = resolveFileUrl(overview?.draftFile?.trim()) ?? "";
+  const rawDraftPath =
+    overview?.draftFile ??
+    overview?.draft_file ??
+    overview?.documentUrl ??
+    overview?.document_url ??
+    root?.draftFile ??
+    root?.draft_file ??
+    "";
+  const draftFile = resolveFileUrl(rawDraftPath?.trim()) ?? rawDraftPath;
   const documentUrl = draftFile || null;
-  const approvalDate = registryMetadata?.approvalDate ?? "";
-  const effectiveDate = registryMetadata?.effectiveDate ?? "";
+  const approvalDate = registryMetadata?.approvalDate ?? registryMetadata?.approval_date ?? "";
+  const effectiveDate = registryMetadata?.effectiveDate ?? registryMetadata?.effective_date ?? "";
   const nextReviewDate =
     registryMetadata?.nextReviewDate ??
+    registryMetadata?.next_review_date ??
     publicationStatus?.nextReview ??
+    publicationStatus?.next_review ??
     "";
 
-  const thematicAreaNames = (thematicAreas ?? []).map((area) =>
+  const thematicAreaNames = (thematicAreas ?? []).map((area: any) =>
     typeof area === "string" ? area : area.name,
   );
 
-  const versionCode = registryMetadata?.versionCode ?? "";
-  const documentType = registryMetadata?.documentType ?? "Policy Document";
+  const versionCode = registryMetadata?.versionCode ?? registryMetadata?.version_code ?? "";
+  const documentType = registryMetadata?.documentType ?? registryMetadata?.document_type ?? "Policy Document";
 
   const timeline: PolicyRepositoryViewModel["timeline"] = [
     approvalDate && {
@@ -226,27 +237,30 @@ export function mapPolicyRepositoryDetail(
   ].filter(Boolean) as PolicyRepositoryViewModel["timeline"];
 
   return {
-    id: detail.id,
-    title: overview?.title ?? "Registered Policy",
-    serialNumber: registryMetadata?.serialNumber ?? "",
+    id: root.id ?? detail?.id,
+    title: overview?.title ?? root.title ?? "Registered Policy",
+    serialNumber: registryMetadata?.serialNumber ?? registryMetadata?.serial_number ?? "",
     versionCode,
     type: documentType,
-    organization: registryMetadata?.organizationName ?? "—",
+    organization: registryMetadata?.organizationName ?? registryMetadata?.organization_name ?? "—",
     approvalDate,
     effectiveDate,
     operationalPeriod:
-      registryMetadata?.operationalPeriod ?? publicationStatus?.period ?? "",
+      registryMetadata?.operationalPeriod ??
+      registryMetadata?.operational_period ??
+      publicationStatus?.period ??
+      "",
     nextReviewDate,
     publishStatus: isPublishedStatus(publicationStatus?.status),
     publishStatusLabel: publicationStatus?.status ?? "Unpublished",
-    accessLevel: normalizeAccessLevel(publicationStatus?.accessLevel),
-    accessLevelLabel: publicationStatus?.accessLevel ?? "Public",
-    description: overview?.policyDescription ?? "",
-    executiveSummary: overview?.policyDescription ?? "",
+    accessLevel: normalizeAccessLevel(publicationStatus?.accessLevel ?? publicationStatus?.access_level),
+    accessLevelLabel: publicationStatus?.accessLevel ?? publicationStatus?.access_level ?? "Public",
+    description: overview?.policyDescription ?? overview?.policy_description ?? overview?.description ?? "",
+    executiveSummary: overview?.policyDescription ?? overview?.policy_description ?? overview?.description ?? "",
     draftFile,
     documentUrl,
     documentFileName: extractName(draftFile) || overview?.title || "Document",
-    sourceDraft: registryMetadata?.sourceDraft ?? "",
+    sourceDraft: registryMetadata?.sourceDraft ?? registryMetadata?.source_draft ?? "",
     thematicAreas: thematicAreaNames,
     downloadCount: publicationStatus?.downloadCount ?? 0,
     issueTypeId: registryMetadata?.issueType?.id ?? null,

@@ -9,6 +9,7 @@ import {
   Trash2,
   MoreHorizontal,
   Tags,
+  Tag,
   FileType,
   Building2,
   FlaskConical,
@@ -100,9 +101,13 @@ type TaxonomyTabConfig = {
   description: string;
   icon: React.ComponentType<{ className?: string }>;
   showCode?: boolean;
+  showAcronym?: boolean;
   showParentThematic?: boolean;
+  showParentProposalType?: boolean;
+  showParentIssueType?: boolean;
   showScoreValue?: boolean;
   showActiveState?: boolean;
+  hideDescription?: boolean;
 };
 
 const TABS: TaxonomyTabConfig[] = [
@@ -134,6 +139,7 @@ const TABS: TaxonomyTabConfig[] = [
     title: "Research Types",
     description: "Research study types such as clinical trials and social science.",
     icon: FileType,
+    hideDescription: true,
   },
   {
     kind: TaxonomyKind.POLICY_DOCUMENT_TYPES,
@@ -144,11 +150,38 @@ const TABS: TaxonomyTabConfig[] = [
     showActiveState: true,
   },
   {
+    kind: TaxonomyKind.ISSUE_TYPES,
+    value: "issue-types",
+    title: "Issue Types",
+    description: "High-level policy categorization themes (e.g., Health Systems & Services).",
+    icon: Tag,
+    showAcronym: true,
+    hideDescription: true,
+  },
+  {
+    kind: TaxonomyKind.CLASSIFICATIONS,
+    value: "classifications",
+    title: "Classifications",
+    description: "Sub-classifications mapped under parent issue types with unique identification codes.",
+    icon: FolderTree,
+    showCode: true,
+    showParentIssueType: true,
+    hideDescription: true,
+  },
+  {
     kind: TaxonomyKind.PROPOSAL_TYPES,
     value: "proposal-types",
     title: "Proposal Types",
     description: "Proposal call types such as Regular, Special Call, or Targeted Research.",
     icon: FileText,
+  },
+  {
+    kind: TaxonomyKind.PROPOSAL_SUB_TYPES,
+    value: "proposal-sub-types",
+    title: "Proposal Sub-Types",
+    description: "Sub-categories mapped under parent proposal types.",
+    icon: FolderTree,
+    showParentProposalType: true,
   },
   {
     kind: TaxonomyKind.IRB_CLEARANCE_TYPES,
@@ -172,6 +205,7 @@ const TABS: TaxonomyTabConfig[] = [
     title: "Team Member Roles",
     description: "Roles like Principal Investigator, Biostatistician, or Data Collector.",
     icon: Users,
+    hideDescription: true,
   },
   {
     kind: TaxonomyKind.TERMINAL_REPORT_GRADES,
@@ -195,18 +229,24 @@ const TABS: TaxonomyTabConfig[] = [
 type FormState = {
   name: string;
   code: string;
+  acronym: string;
   description: string;
   score_value: number;
   thematic_area: string;
+  proposaltype: string;
+  issue_type: string;
   is_active: boolean;
 };
 
 const emptyForm: FormState = {
   name: "",
   code: "",
+  acronym: "",
   description: "",
   score_value: 0,
   thematic_area: "",
+  proposaltype: "",
+  issue_type: "",
   is_active: true,
 };
 
@@ -247,6 +287,18 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
   });
   const parentThematicItems = parentThematicsData?.data ?? [];
 
+  // Fetch parent proposal types if this panel is for Proposal Sub-Types
+  const { data: parentProposalTypesData } = useTaxonomyItems(TaxonomyKind.PROPOSAL_TYPES, {
+    limit: 100,
+  });
+  const parentProposalTypeItems = parentProposalTypesData?.data ?? [];
+
+  // Fetch parent issue types if this panel is for Classifications
+  const { data: parentIssueTypesData } = useTaxonomyItems(TaxonomyKind.ISSUE_TYPES, {
+    limit: 100,
+  });
+  const parentIssueTypeItems = parentIssueTypesData?.data ?? [];
+
   const createMutation = useCreateTaxonomyItem(config.kind);
   const updateMutation = useUpdateTaxonomyItem(config.kind);
   const deleteMutation = useDeleteTaxonomyItem(config.kind);
@@ -270,9 +322,12 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
     setForm({
       name: item.name,
       code: item.code ?? "",
+      acronym: item.acronym ?? "",
       description: item.description ?? "",
       score_value: item.score_value ?? 0,
       thematic_area: item.thematic_area ? String(item.thematic_area) : "",
+      proposaltype: item.proposaltype ? String(item.proposaltype) : "",
+      issue_type: item.issue_type ? String(item.issue_type) : "",
       is_active: item.is_active ?? item.active ?? true,
     });
     setCodeTouched(true);
@@ -302,9 +357,25 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
       payload.code = code;
     }
 
+    if (config.showAcronym) {
+      payload.acronym = form.acronym.trim();
+    }
+
     if (config.showParentThematic) {
       if (form.thematic_area) {
         payload.thematic_area = Number(form.thematic_area);
+      }
+    }
+
+    if (config.showParentProposalType) {
+      if (form.proposaltype) {
+        payload.proposaltype = Number(form.proposaltype);
+      }
+    }
+
+    if (config.showParentIssueType) {
+      if (form.issue_type) {
+        payload.issue_type = Number(form.issue_type);
       }
     }
 
@@ -437,10 +508,13 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                 <TableRow>
                   <TableHead className="font-bold text-xs">Name</TableHead>
                   {config.showCode && <TableHead className="font-bold text-xs">Code</TableHead>}
+                  {config.showAcronym && <TableHead className="font-bold text-xs">Acronym</TableHead>}
                   {config.showParentThematic && <TableHead className="font-bold text-xs">Parent Thematic Area</TableHead>}
+                  {config.showParentProposalType && <TableHead className="font-bold text-xs">Parent Proposal Type</TableHead>}
+                  {config.showParentIssueType && <TableHead className="font-bold text-xs">Parent Issue Type</TableHead>}
                   {config.showScoreValue && <TableHead className="font-bold text-xs">Score Weight</TableHead>}
                   {config.showActiveState && <TableHead className="font-bold text-xs">Status</TableHead>}
-                  <TableHead className="font-bold text-xs">Description</TableHead>
+                  {!config.hideDescription && <TableHead className="font-bold text-xs">Description</TableHead>}
                   <TableHead className="w-12" />
                 </TableRow>
               </TableHeader>
@@ -448,7 +522,17 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                 {isLoading ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={
+                        2 +
+                        (config.showCode ? 1 : 0) +
+                        (config.showAcronym ? 1 : 0) +
+                        (config.showParentThematic ? 1 : 0) +
+                        (config.showParentProposalType ? 1 : 0) +
+                        (config.showParentIssueType ? 1 : 0) +
+                        (config.showScoreValue ? 1 : 0) +
+                        (config.showActiveState ? 1 : 0) +
+                        (!config.hideDescription ? 1 : 0)
+                      }
                       className="py-10 text-center text-muted-foreground"
                     >
                       <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin text-primary" />
@@ -458,7 +542,17 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                 ) : items.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={
+                        2 +
+                        (config.showCode ? 1 : 0) +
+                        (config.showAcronym ? 1 : 0) +
+                        (config.showParentThematic ? 1 : 0) +
+                        (config.showParentProposalType ? 1 : 0) +
+                        (config.showParentIssueType ? 1 : 0) +
+                        (config.showScoreValue ? 1 : 0) +
+                        (config.showActiveState ? 1 : 0) +
+                        (!config.hideDescription ? 1 : 0)
+                      }
                       className="py-10 text-center text-muted-foreground text-xs font-semibold"
                     >
                       No reference items found for {config.title}.
@@ -469,6 +563,13 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                     const parentName =
                       item.thematic_area_name ||
                       parentThematicItems.find((p) => String(p.id) === String(item.thematic_area))?.name;
+
+                    const parentProposalTypeName =
+                      parentProposalTypeItems.find((p) => String(p.id) === String(item.proposaltype))?.name;
+
+                    const parentIssueTypeName =
+                      item.issue_type_name ||
+                      parentIssueTypeItems.find((p) => String(p.id) === String(item.issue_type))?.name;
 
                     const isActiveState = item.is_active ?? item.active ?? true;
 
@@ -484,11 +585,47 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                           </TableCell>
                         )}
 
+                        {config.showAcronym && (
+                          <TableCell>
+                            {item.acronym ? (
+                              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 font-bold text-[10px]">
+                                {item.acronym}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">—</span>
+                            )}
+                          </TableCell>
+                        )}
+
                         {config.showParentThematic && (
                           <TableCell>
                             {parentName ? (
                               <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 font-bold text-[10px]">
                                 {parentName}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">—</span>
+                            )}
+                          </TableCell>
+                        )}
+
+                        {config.showParentProposalType && (
+                          <TableCell>
+                            {parentProposalTypeName ? (
+                              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 font-bold text-[10px]">
+                                {parentProposalTypeName}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">—</span>
+                            )}
+                          </TableCell>
+                        )}
+
+                        {config.showParentIssueType && (
+                          <TableCell>
+                            {parentIssueTypeName ? (
+                              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 font-bold text-[10px]">
+                                {parentIssueTypeName}
                               </Badge>
                             ) : (
                               <span className="text-muted-foreground text-xs">—</span>
@@ -528,9 +665,11 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
                           </TableCell>
                         )}
 
-                        <TableCell className="max-w-md truncate text-xs text-muted-foreground">
-                          {item.description || "—"}
-                        </TableCell>
+                        {!config.hideDescription && (
+                          <TableCell className="max-w-md truncate text-xs text-muted-foreground">
+                            {item.description || "—"}
+                          </TableCell>
+                        )}
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -674,19 +813,115 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
               </div>
             )}
 
+            {config.showAcronym && (
+              <div className="space-y-2">
+                <Label htmlFor={`${config.value}-acronym`} className="text-xs font-bold">
+                  Acronym *
+                </Label>
+                <Input
+                  id={`${config.value}-acronym`}
+                  value={form.acronym}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, acronym: event.target.value.toUpperCase() }))
+                  }
+                  placeholder="e.g. HSS"
+                  className="text-xs font-mono font-bold"
+                />
+              </div>
+            )}
+
             {config.showParentThematic && (
               <div className="space-y-2">
                 <Label className="text-xs font-bold">Parent Thematic Area</Label>
                 <SearchableSelect<TaxonomyItem>
-                  value={form.thematic_area}
+                  value={form.thematic_area ? String(form.thematic_area) : undefined}
                   onValueChange={(val) => setForm((prev) => ({ ...prev, thematic_area: val }))}
                   options={parentThematicItems}
+                  additionalOptions={
+                    editingItem?.thematic_area && editingItem?.thematic_area_name
+                      ? [{ id: Number(editingItem.thematic_area), name: editingItem.thematic_area_name, is_active: true, isActive: true, score_value: 0, scoreValue: 0 }]
+                      : undefined
+                  }
                   getOptionValue={(item) => String(item.id)}
                   getOptionLabel={(item) => item.name}
+                  selectedLabel={
+                    parentThematicItems.find((p) => String(p.id) === String(form.thematic_area))?.name ||
+                    (String(editingItem?.thematic_area) === String(form.thematic_area) ? editingItem?.thematic_area_name : undefined)
+                  }
                   placeholder="Select parent thematic area..."
                   searchPlaceholder="Search thematic areas..."
                   emptyMessage="No thematic areas available"
                   noResultsMessage="No thematic areas found"
+                  limit={100}
+                />
+              </div>
+            )}
+
+            {config.showParentProposalType && (
+              <div className="space-y-2">
+                <Label className="text-xs font-bold">Parent Proposal Type</Label>
+                <SearchableSelect<TaxonomyItem>
+                  value={form.proposaltype ? String(form.proposaltype) : undefined}
+                  onValueChange={(val) => setForm((prev) => ({ ...prev, proposaltype: val }))}
+                  options={parentProposalTypeItems}
+                  additionalOptions={
+                    editingItem?.proposaltype && editingItem?.proposal_type_name
+                      ? [{ id: Number(editingItem.proposaltype), name: editingItem.proposal_type_name, is_active: true, isActive: true, score_value: 0, scoreValue: 0 }]
+                      : undefined
+                  }
+                  getOptionValue={(item) => String(item.id)}
+                  getOptionLabel={(item) => item.name}
+                  selectedLabel={
+                    parentProposalTypeItems.find((p) => String(p.id) === String(form.proposaltype))?.name ||
+                    (String(editingItem?.proposaltype) === String(form.proposaltype) ? editingItem?.proposal_type_name : undefined)
+                  }
+                  placeholder="Select parent proposal type..."
+                  searchPlaceholder="Search proposal types..."
+                  emptyMessage="No proposal types available"
+                  noResultsMessage="No proposal types found"
+                  limit={100}
+                />
+              </div>
+            )}
+
+            {config.showParentIssueType && (
+              <div className="space-y-2">
+                <Label className="text-xs font-bold">Parent Issue Type</Label>
+                <SearchableSelect<TaxonomyItem>
+                  value={form.issue_type ? String(form.issue_type) : undefined}
+                  onValueChange={(val) => setForm((prev) => ({ ...prev, issue_type: val }))}
+                  options={parentIssueTypeItems}
+                  additionalOptions={
+                    editingItem?.issue_type && editingItem?.issue_type_name
+                      ? [
+                          {
+                            id: Number(editingItem.issue_type),
+                            name: editingItem.issue_type_name,
+                            acronym: editingItem.issue_type_acronym,
+                            is_active: true,
+                            isActive: true,
+                            score_value: 0,
+                            scoreValue: 0,
+                          },
+                        ]
+                      : undefined
+                  }
+                  getOptionValue={(item) => String(item.id)}
+                  getOptionLabel={(item) => `${item.name}${item.acronym ? ` (${item.acronym})` : ""}`}
+                  selectedLabel={
+                    (() => {
+                      const match = parentIssueTypeItems.find((p) => String(p.id) === String(form.issue_type));
+                      if (match) return `${match.name}${match.acronym ? ` (${match.acronym})` : ""}`;
+                      if (editingItem && String(editingItem.issue_type) === String(form.issue_type) && editingItem.issue_type_name) {
+                        return `${editingItem.issue_type_name}${editingItem.issue_type_acronym ? ` (${editingItem.issue_type_acronym})` : ""}`;
+                      }
+                      return undefined;
+                    })()
+                  }
+                  placeholder="Select parent issue type..."
+                  searchPlaceholder="Search issue types..."
+                  emptyMessage="No issue types available"
+                  noResultsMessage="No issue types found"
                   limit={100}
                 />
               </div>
@@ -725,7 +960,7 @@ function TaxonomyPanel({ config }: { config: TaxonomyTabConfig }) {
               </div>
             )}
 
-            {config.kind !== TaxonomyKind.RESEARCH_TYPES && config.kind !== TaxonomyKind.TEAM_MEMBER_ROLES && (
+            {!config.hideDescription && (
               <div className="space-y-2">
                 <Label htmlFor={`${config.value}-description`} className="text-xs font-bold">
                   Description

@@ -102,9 +102,35 @@ export function ConceptNoteOverview({
             <FileText className="h-4 w-4 text-primary" /> Executive Summary
           </CardTitle>
         </CardHeader>
-        <CardContent className="pt-5">
+        <CardContent className="pt-6 p-6 sm:p-8">
           <div className={CONCEPT_NOTE_SUMMARY_PANEL_CLASS}>
-            {summary || "No summary provided."}
+            {summary ? (
+              summary.includes("<") && summary.includes(">") ? (
+                <div
+                  className="prose prose-sm dark:prose-invert max-w-none w-full text-slate-700 dark:text-slate-300 leading-relaxed"
+                  dangerouslySetInnerHTML={{ __html: summary }}
+                />
+              ) : (
+                summary
+                  .replace(/\r\n/g, "\n")
+                  .replace(/\r/g, "\n")
+                  .split(/\n{2,}/)
+                  .map((para: string) => para.replace(/\n+/g, " ").trim())
+                  .filter(Boolean)
+                  .map((para: string, idx: number) => (
+                    <p
+                      key={idx}
+                      className="leading-relaxed text-sm text-slate-700 dark:text-slate-300 w-full break-words text-justify sm:text-left"
+                    >
+                      {para}
+                    </p>
+                  ))
+              )
+            ) : (
+              <p className="text-muted-foreground text-xs italic">
+                No summary provided.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

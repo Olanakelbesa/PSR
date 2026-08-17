@@ -1263,27 +1263,27 @@ export default function ResearchRepositoryDetailPage() {
           </Card>
         </TabsContent>
 
-        {/* ── Tab 5: Public Reader Feedback ────────────────────────────────────────── */}
+        {/* ── Tab 5: Public Feedback ────────────────────────────────────────── */}
         <TabsContent value="feedback" className="pt-5 space-y-6">
           <Card className="border border-muted-foreground/15 shadow-sm">
             <CardHeader className="pb-3 border-b bg-slate-50/50 dark:bg-slate-900/30 flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base font-bold flex items-center gap-2 text-foreground">
                 <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                Public Reader Feedback & Comments ({feedbackList.length})
+                Public Feedback & Comments ({feedbackList.length})
               </CardTitle>
               <Badge variant="outline" className="text-[10px] font-semibold">
-                Public Reader Feedback
+                Public Feedback
               </Badge>
             </CardHeader>
             <CardContent className="pt-6 space-y-4 p-6 md:p-8">
               {loadingFeedbacks ? (
                 <div className="py-12 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                  Loading reader feedback...
+                  Loading feedback...
                 </div>
               ) : feedbackList.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-6">
-                  No public reader feedback submitted for this research output yet.
+                  No public feedback submitted for this research output yet.
                 </div>
               ) : (
                 <div className="space-y-4">
