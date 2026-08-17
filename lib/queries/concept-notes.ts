@@ -2,6 +2,7 @@ import {
   useQuery,
   useMutation,
   useQueryClient,
+  keepPreviousData,
   type QueryClient,
 } from "@tanstack/react-query";
 import api from "@/lib/axios";
@@ -120,6 +121,7 @@ export function useConceptNotes(
         meta: data.meta as ConceptNotesMeta,
       };
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -151,6 +153,7 @@ export function useManageConceptNotes(
         },
       };
     },
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -181,6 +184,7 @@ export function useMyReviews(
         },
       };
     },
+    placeholderData: keepPreviousData,
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,

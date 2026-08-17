@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -451,31 +451,39 @@ export default function ManageConceptNotesPage() {
       backendToken,
     );
 
+  const [cachedStats, setCachedStats] = useState<any>(null);
+
   const notes = data?.data ?? [];
   const meta = data?.meta as any;
   const statistics = meta?.statistics ?? {};
 
+  useEffect(() => {
+    if (meta?.statistics) {
+      setCachedStats(meta.statistics);
+    }
+  }, [meta?.statistics]);
+
   const stats = {
-    total: statistics.totalConceptNote ?? notes.length,
+    total: (statistics.totalConceptNote ?? cachedStats?.totalConceptNote) ?? notes.length,
     newSubmissions:
-      statistics.newSubmissions ??
+      (statistics.newSubmissions ?? cachedStats?.newSubmissions) ??
       notes.filter((n) => n.currentStatus === "submitted").length,
     review:
-      statistics.underReview ??
+      (statistics.underReview ?? cachedStats?.underReview) ??
       notes.filter((n) => n.currentStatus === "under_review").length,
     resubmitted:
-      statistics.resubmitted ??
+      (statistics.resubmitted ?? cachedStats?.resubmitted) ??
       notes.filter((n) => n.currentStatus === "resubmitted").length,
     awaitingDecision:
-      statistics.awaitingDecision ??
+      (statistics.awaitingDecision ?? cachedStats?.awaitingDecision) ??
       notes.filter((n) =>
         ["accepted", "partially_accepted"].includes(n.currentStatus),
       ).length,
     revisionRequired:
-      statistics.revisionRequired ??
+      (statistics.revisionRequired ?? cachedStats?.revisionRequired) ??
       notes.filter((n) => n.currentStatus === "revision_required").length,
     approved:
-      statistics.approved ??
+      (statistics.approved ?? cachedStats?.approved) ??
       notes.filter((n) => n.currentStatus === "policy_draft_ready").length,
   };
 
@@ -626,7 +634,11 @@ export default function ManageConceptNotesPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {isLoading ? <Skeleton className="h-8 w-12" /> : value}
+                    {isLoading && !data ? (
+                      <Skeleton className="h-8 w-12" />
+                    ) : (
+                      value
+                    )}
                   </div>
                   <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                     {sub}
@@ -656,8 +668,15 @@ export default function ManageConceptNotesPage() {
       )}
 
       {/* ── Table ──────────────────────────────────────────────────────────── */}
-      <div className="mt-8 w-full max-w-full overflow-hidden">
-        {isLoading ? (
+      <div className="mt-8 w-full max-w-full overflow-hidden relative">
+        {isFetching && (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 backdrop-blur-xs border shadow-xs text-xs font-semibold text-primary pointer-events-none transition-all">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            <span>Updating...</span>
+          </div>
+        )}
+
+        {isLoading && !data ? (
           <div className="rounded-xl border p-6 space-y-6 bg-card">
             <div className="flex items-center justify-between">
               <Skeleton className="h-9 w-[300px]" />

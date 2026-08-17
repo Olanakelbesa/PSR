@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -117,7 +117,7 @@ export default function RepositoryDashboardPage() {
     return undefined;
   }, [queueFilter]);
 
-  const { data: repositoryResponse, isLoading } = usePolicyRepository({
+  const { data: repositoryResponse, isLoading, isFetching } = usePolicyRepository({
     search: search || undefined,
     access_level: accessFilter !== "all" ? accessFilter : undefined,
     publish_status: mappedPublishStatus,
@@ -125,12 +125,20 @@ export default function RepositoryDashboardPage() {
     limit: 100,
   });
 
+  const [cachedStats, setCachedStats] = useState<RepositoryStatistics | null>(null);
+
   const policiesList = repositoryResponse?.data ?? [];
   const totalItems = repositoryResponse?.meta?.total ?? policiesList.length;
-  const statistics: RepositoryStatistics | undefined =
-    repositoryResponse?.meta?.statistics;
+  const currentStatistics = repositoryResponse?.meta?.statistics;
+
+  useEffect(() => {
+    if (currentStatistics) {
+      setCachedStats(currentStatistics);
+    }
+  }, [currentStatistics]);
 
   const stats = useMemo(() => {
+    const activeStats = currentStatistics || cachedStats;
     const publishedFromList = policiesList.filter(
       (p) => p.status === "Published",
     ).length;
@@ -139,12 +147,12 @@ export default function RepositoryDashboardPage() {
     ).length;
 
     return {
-      total: statistics?.totalRegistered ?? totalItems,
-      readyForRegistration: statistics?.readyForRegistration ?? 0,
-      published: statistics?.published ?? publishedFromList,
-      unpublished: statistics?.unpublished ?? unpublishedFromList,
+      total: activeStats?.totalRegistered ?? totalItems,
+      readyForRegistration: activeStats?.readyForRegistration ?? 0,
+      published: activeStats?.published ?? publishedFromList,
+      unpublished: activeStats?.unpublished ?? unpublishedFromList,
     };
-  }, [policiesList, statistics, totalItems]);
+  }, [policiesList, currentStatistics, cachedStats, totalItems]);
 
   const applyQueueFilter = (filter: RepositoryQueueFilter) => {
     if (filter === "ready") {
@@ -532,7 +540,7 @@ export default function RepositoryDashboardPage() {
                   </div>
                   <div>
                     <div className="text-2xl font-black">
-                      {isLoading ? (
+                      {isLoading && !repositoryResponse ? (
                         <Skeleton className="h-8 w-12" />
                       ) : (
                         stat.value
@@ -551,7 +559,7 @@ export default function RepositoryDashboardPage() {
           })}
         </div>
 
-        {isLoading ? (
+        {isLoading && !repositoryResponse ? (
           <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
             <Skeleton className="h-10 w-full max-w-md" />
             <div className="space-y-3">
@@ -561,16 +569,24 @@ export default function RepositoryDashboardPage() {
             </div>
           </div>
         ) : (
-          <DataTable
-            columns={columns}
-            data={policiesList}
-            toolbar={toolbar}
-            onRowClick={(policy) =>
-              router.push(`/policies/repository/${policy.id}`)
-            }
-            emptyMessage="No policies match your criteria"
-            emptyDescription="Try adjusting your filters or search term."
-          />
+          <div className="relative">
+            {isFetching && (
+              <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 backdrop-blur-xs border shadow-xs text-xs font-semibold text-primary pointer-events-none transition-all">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Updating...</span>
+              </div>
+            )}
+            <DataTable
+              columns={columns}
+              data={policiesList}
+              toolbar={toolbar}
+              onRowClick={(policy) =>
+                router.push(`/policies/repository/${policy.id}`)
+              }
+              emptyMessage="No policies match your criteria"
+              emptyDescription="Try adjusting your filters or search term."
+            />
+          </div>
         )}
       </div>
 

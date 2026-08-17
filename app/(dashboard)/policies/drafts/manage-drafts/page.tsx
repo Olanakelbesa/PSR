@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -113,13 +113,21 @@ export default function PolicyDraftsPage() {
 
   const [statusFilter, setStatusFilter] = useState<ManageStatusFilter>(initialStatus);
 
-  const { data: manageResponse, isLoading } = usePolicyDraftsManage({
+  const { data: manageResponse, isLoading, isFetching } = usePolicyDraftsManage({
     limit: 100,
     ...(statusFilter !== "all" ? { queue: statusFilter } : {}),
   });
+  const [cachedStats, setCachedStats] = useState<any>(null);
+
   const policies = manageResponse?.data || [];
   const draftStatistics = manageResponse?.meta?.statistics;
   const { hasPermission } = useCurrentUser();
+
+  useEffect(() => {
+    if (manageResponse?.meta?.statistics) {
+      setCachedStats(manageResponse.meta.statistics);
+    }
+  }, [manageResponse?.meta?.statistics]);
 
   const columns: ColumnDef<any>[] = [
     {
@@ -367,14 +375,15 @@ export default function PolicyDraftsPage() {
   }, [policies]);
 
   const stats = useMemo(() => {
-    if (draftStatistics) {
+    const s = draftStatistics || cachedStats;
+    if (s) {
       return {
-        total: draftStatistics.totalDrafts ?? policies.length,
-        newSubmissions: draftStatistics.newSubmissions ?? 0,
-        underReview: draftStatistics.underReview ?? 0,
-        reviewCompleted: draftStatistics.reviewCompleted ?? 0,
-        resubmitted: draftStatistics.resubmitted ?? 0,
-        approved: draftStatistics.approved ?? 0,
+        total: s.totalDrafts ?? policies.length,
+        newSubmissions: s.newSubmissions ?? 0,
+        underReview: s.underReview ?? 0,
+        reviewCompleted: s.reviewCompleted ?? 0,
+        resubmitted: s.resubmitted ?? 0,
+        approved: s.approved ?? 0,
       };
     }
     return {
@@ -387,7 +396,7 @@ export default function PolicyDraftsPage() {
         ["psr_approved", "repository_registered"].includes(p.currentStatus)
       ).length,
     };
-  }, [draftStatistics, policies]);
+  }, [draftStatistics, cachedStats, policies]);
 
   const applyStatusFilter = (filter: ManageStatusFilter) => {
     setStatusFilter((current) => (current === filter ? "all" : filter));
@@ -418,13 +427,13 @@ export default function PolicyDraftsPage() {
     },
     {
       key: "new_submissions",
-      label: "New Draft Submitted",
+      label: "New Submissions",
       value: stats.newSubmissions,
       icon: <Inbox className="h-4 w-4 text-violet-600" />,
       iconBg: "bg-violet-100",
       border: "border-violet-200/70 bg-violet-50/20",
       activeRing: "ring-violet-500/60 border-violet-300",
-      sub: "Awaiting review & expert assignment",
+      sub: "Awaiting reviewer assignment",
     },
     {
       key: "under_review",
@@ -434,7 +443,7 @@ export default function PolicyDraftsPage() {
       iconBg: "bg-blue-100",
       border: "border-blue-100/50 bg-blue-50/10",
       activeRing: "ring-blue-500/60 border-blue-300",
-      sub: "Assigned to experts",
+      sub: "Assigned to reviewers",
     },
     {
       key: "review_completed",
@@ -448,23 +457,23 @@ export default function PolicyDraftsPage() {
     },
     {
       key: "resubmitted",
-      label: "Resubmitted Drafts",
+      label: "Resubmitted Draft",
       value: stats.resubmitted,
       icon: <RefreshCw className="h-4 w-4 text-purple-600" />,
       iconBg: "bg-purple-100",
       border: "border-purple-200/70 bg-purple-50/20",
       activeRing: "ring-purple-500/60 border-purple-300",
-      sub: "Revised and sent back for review",
+      sub: "Revised and resubmitted",
     },
     {
       key: "approved",
-      label: "Approved",
+      label: "PSR Approved",
       value: stats.approved,
       icon: <CheckCircle2 className="h-4 w-4 text-green-500" />,
       iconBg: "bg-green-100",
       border: "border-green-100/50 bg-green-50/10",
       activeRing: "ring-green-500/60 border-green-300",
-      sub: "Ready for repository registry",
+      sub: "Ready for repository",
     },
   ];
 
@@ -508,7 +517,11 @@ export default function PolicyDraftsPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {isLoading ? <Skeleton className="h-8 w-12" /> : value}
+                    {isLoading && !manageResponse ? (
+                      <Skeleton className="h-8 w-12" />
+                    ) : (
+                      value
+                    )}
                   </div>
                   <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                     {sub}
@@ -534,8 +547,15 @@ export default function PolicyDraftsPage() {
         </div>
       )}
 
-      <div className="mt-8">
-        {isLoading ? (
+      <div className="mt-8 relative">
+        {isFetching && (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 backdrop-blur-xs border shadow-xs text-xs font-semibold text-primary pointer-events-none transition-all">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            <span>Updating...</span>
+          </div>
+        )}
+
+        {isLoading && !manageResponse ? (
           <div className="rounded-xl border p-6 space-y-6 bg-card">
             <div className="flex items-center justify-between">
               <Skeleton className="h-9 w-[300px]" />
@@ -556,9 +576,11 @@ export default function PolicyDraftsPage() {
             data={policies}
             searchKey="title"
             searchPlaceholder={
-              activeFilterCopy?.searchPlaceholder ?? "Search draft documents..."
+              activeFilterCopy?.searchPlaceholder ?? "Search policy drafts..."
             }
-            onRowClick={(policy) => router.push(`/policies/drafts/manage-drafts/${policy.id}`)}
+            onRowClick={(policy) =>
+              router.push(`/policies/drafts/manage-drafts/${policy.id}`)
+            }
             filterOptions={
               statusFilter === "all"
                 ? [

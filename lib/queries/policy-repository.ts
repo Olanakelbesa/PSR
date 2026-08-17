@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import api from "@/lib/axios";
 import { API_ENDPOINTS } from "@/api/endpoints";
 import { invalidateDashboardAnalytics } from "@/lib/queries/dashboard";
@@ -88,6 +88,7 @@ export function usePolicyRepository(filters: PolicyRepositoryFilters = {}) {
       }
       return response;
     },
+    placeholderData: keepPreviousData,
   });
 }
 

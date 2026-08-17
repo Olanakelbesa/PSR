@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -329,12 +329,20 @@ export default function PolicyDraftsMyReviewsPage() {
 
   const [queueFilter, setQueueFilter] = useState<ReviewQueueFilter>(initialQueue);
 
-  const { data: myReviewsResponse, isLoading } = usePolicyDraftsMyReviews({
+  const { data: myReviewsResponse, isLoading, isFetching } = usePolicyDraftsMyReviews({
     limit: 100,
     ...(queueFilter !== "all" ? { queue: queueFilter } : {}),
   });
+  const [cachedStats, setCachedStats] = useState<any>(null);
+
   const policies = myReviewsResponse?.data || [];
   const draftStatistics = myReviewsResponse?.meta?.statistics;
+
+  useEffect(() => {
+    if (myReviewsResponse?.meta?.statistics) {
+      setCachedStats(myReviewsResponse.meta.statistics);
+    }
+  }, [myReviewsResponse?.meta?.statistics]);
 
   const typeOptions = useMemo(() => {
     const uniqueTypes = new Set<string>();
@@ -350,14 +358,15 @@ export default function PolicyDraftsMyReviewsPage() {
   }, [policies]);
 
   const stats = useMemo(() => {
-    if (draftStatistics) {
+    const s = draftStatistics || cachedStats;
+    if (s) {
       return {
-        total: draftStatistics.totalDrafts ?? policies.length,
-        newSubmissions: draftStatistics.newSubmissions ?? 0,
-        underReview: draftStatistics.underReview ?? 0,
-        resubmitted: draftStatistics.resubmitted ?? 0,
-        reviewCompleted: draftStatistics.reviewCompleted ?? 0,
-        approved: draftStatistics.approved ?? 0,
+        total: s.totalDrafts ?? policies.length,
+        newSubmissions: s.newSubmissions ?? 0,
+        underReview: s.underReview ?? 0,
+        resubmitted: s.resubmitted ?? 0,
+        reviewCompleted: s.reviewCompleted ?? 0,
+        approved: s.approved ?? 0,
       };
     }
     return {
@@ -370,7 +379,7 @@ export default function PolicyDraftsMyReviewsPage() {
         ["psr_approved", "repository_registered"].includes(p.currentStatus)
       ).length,
     };
-  }, [draftStatistics, policies]);
+  }, [draftStatistics, cachedStats, policies]);
 
   const applyQueueFilter = (filter: ReviewQueueFilter) => {
     setQueueFilter((current) => (current === filter ? "all" : filter));
@@ -491,7 +500,11 @@ export default function PolicyDraftsMyReviewsPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {isLoading ? <Skeleton className="h-8 w-12" /> : value}
+                    {isLoading && !myReviewsResponse ? (
+                      <Skeleton className="h-8 w-12" />
+                    ) : (
+                      value
+                    )}
                   </div>
                   <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                     {sub}
@@ -517,8 +530,15 @@ export default function PolicyDraftsMyReviewsPage() {
         </div>
       )}
 
-      <div className="mt-8">
-        {isLoading ? (
+      <div className="mt-8 relative">
+        {isFetching && (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 backdrop-blur-xs border shadow-xs text-xs font-semibold text-primary pointer-events-none transition-all">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            <span>Updating...</span>
+          </div>
+        )}
+
+        {isLoading && !myReviewsResponse ? (
           <div className="rounded-xl border p-6 space-y-6 bg-card">
             <div className="flex items-center justify-between">
               <Skeleton className="h-9 w-[300px]" />

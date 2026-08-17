@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
@@ -367,12 +367,19 @@ export default function ConceptNotesPage() {
 
   const [queueFilter, setQueueFilter] = useState<ReviewQueueFilter>(initialQueue);
 
-  const { data, isLoading } = useMyReviews(
+  const { data, isLoading, isFetching } = useMyReviews(
     {
       ...(queueFilter !== "all" ? { queue: queueFilter } : {}),
     },
     backendToken,
   );
+
+  const [cachedStats, setCachedStats] = useState<{
+    total: number;
+    review: number;
+    resubmitted: number;
+    approved: number;
+  } | null>(null);
 
   const notes = useMemo(() => data?.data || [], [data]);
   const metaTotal = data?.meta?.total ?? notes.length;
@@ -386,13 +393,38 @@ export default function ConceptNotesPage() {
       )
     ).length;
 
-    return {
-      total: queueFilter === "all" ? metaTotal : metaTotal,
+    const current = {
+      total: metaTotal,
       review: queueFilter === "under_review" ? notes.length : rawReview,
       resubmitted: queueFilter === "resubmitted" ? notes.length : rawResubmitted,
       approved: queueFilter === "approved" ? notes.length : rawApproved,
     };
-  }, [notes, metaTotal, queueFilter]);
+
+    if (queueFilter === "all" && data) {
+      return current;
+    }
+
+    return cachedStats || current;
+  }, [notes, metaTotal, queueFilter, data, cachedStats]);
+
+  useEffect(() => {
+    if (queueFilter === "all" && data) {
+      const rawReview = notes.filter((n) => (n.currentStatus || n.status || "") === "under_review").length;
+      const rawResubmitted = notes.filter((n) => (n.currentStatus || n.status || "") === "resubmitted").length;
+      const rawApproved = notes.filter((n) =>
+        ["accepted", "partially_accepted", "policy_draft_ready", "approved", "completed", "not_accepted", "rejected"].includes(
+          (n.currentStatus || n.status || "").toLowerCase()
+        )
+      ).length;
+
+      setCachedStats({
+        total: metaTotal,
+        review: rawReview,
+        resubmitted: rawResubmitted,
+        approved: rawApproved,
+      });
+    }
+  }, [data, queueFilter, notes, metaTotal]);
 
   const applyQueueFilter = (filter: ReviewQueueFilter) => {
     setQueueFilter((current) => (current === filter ? "all" : filter));
@@ -493,7 +525,11 @@ export default function ConceptNotesPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {isLoading ? <Skeleton className="h-8 w-12" /> : value}
+                    {isLoading && !data ? (
+                      <Skeleton className="h-8 w-12" />
+                    ) : (
+                      value
+                    )}
                   </div>
                   <p className="mt-1 text-[11px] font-medium text-muted-foreground">
                     {sub}
@@ -519,8 +555,15 @@ export default function ConceptNotesPage() {
         </div>
       )}
 
-      <div className="mt-8 w-full max-w-full overflow-hidden">
-        {isLoading ? (
+      <div className="mt-8 w-full max-w-full overflow-hidden relative">
+        {isFetching && (
+          <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 backdrop-blur-xs border shadow-xs text-xs font-semibold text-primary pointer-events-none transition-all">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            <span>Updating...</span>
+          </div>
+        )}
+
+        {isLoading && !data ? (
           <div className="rounded-xl border p-6 space-y-6 bg-card">
             <div className="flex items-center justify-between">
               <Skeleton className="h-9 w-[300px]" />
