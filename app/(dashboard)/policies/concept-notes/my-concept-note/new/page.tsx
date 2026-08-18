@@ -268,7 +268,11 @@ export default function NewConceptNotePage() {
 
     // Thematic areas removed — do not include them in payload
 
-    if (isFileUpload) {
+    const shouldUploadFile =
+      values.file instanceof File &&
+      (!draftId || values.file !== lastSavedValuesRef.current?.file);
+
+    if (shouldUploadFile) {
       const formData = new FormData();
       formData.append("title", values.title || "Untitled Draft");
       formData.append("doc_type", docTypeVal.toString());
@@ -290,15 +294,12 @@ export default function NewConceptNotePage() {
         formData.append("file", values.file);
       }
 
-      // No thematic areas to append
-
       return formData;
     } else {
       const payload: Record<string, any> = {
         title: values.title || "Untitled Draft",
         doc_type: docTypeVal,
         executive_summary: values.executiveSummary || "No summary provided.",
-        // thematicreas removed
         organization: orgVal,
         document_category: values.documentCategory || "new",
         strategic_objective_ids: strategicObjectiveIds,
@@ -341,13 +342,11 @@ export default function NewConceptNotePage() {
       JSON.stringify(val1.organization) !== JSON.stringify(val2.organization) ||
       JSON.stringify(val1.strategicObjectives || []) !==
         JSON.stringify(val2.strategicObjectives || []) ||
-      
       val1.file !== val2.file
     );
   };
 
   const strategicObjectivesDep = JSON.stringify(selectedStrategicObjectives);
-  
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -399,8 +398,13 @@ export default function NewConceptNotePage() {
 
   async function onSubmit(data: ConceptNoteFormData, submitForReview = false) {
     try {
+      const hasFile =
+        data.file instanceof File ||
+        (typeof data.file === "string" && data.file.trim().length > 0) ||
+        Boolean(selectedFile);
+
       // Guard: file is required by the backend before submission
-      if (submitForReview && !(data.file instanceof File)) {
+      if (submitForReview && !hasFile) {
         toast.error(
           "Please upload a concept note document (PDF or DOCX) before submitting for review.",
           { id: "submit-flow", duration: 5000 },
@@ -409,8 +413,12 @@ export default function NewConceptNotePage() {
       }
 
       if (submitForReview) {
-        toast.loading("Saving concept note...", { id: "submit-flow" });
-        const submittableId = await persistDraft(data);
+        let submittableId = draftId;
+        if (!submittableId || hasChanged(data, lastSavedValuesRef.current)) {
+          toast.loading("Saving concept note...", { id: "submit-flow" });
+          submittableId = await persistDraft(data);
+          lastSavedValuesRef.current = data;
+        }
 
         if (!submittableId) {
           throw new Error("Could not save concept note before submission.");

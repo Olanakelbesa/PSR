@@ -85,6 +85,8 @@ export interface ConceptNotesParams {
   document_category?: "new" | "revision";
   organization?: number;
   submitted_by?: number;
+  available_for_draft?: boolean;
+  unlinked_only?: boolean;
   ordering?: string;
 }
 

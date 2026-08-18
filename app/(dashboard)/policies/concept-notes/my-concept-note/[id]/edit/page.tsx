@@ -191,7 +191,11 @@ export default function EditConceptNotePage() {
 
     form.reset({
       title: String(conceptNote.title ?? ""),
-      executiveSummary: String(conceptNote.overview?.executiveSummary ?? ""),
+      executiveSummary: String(
+        (conceptNote as any).executiveSummary ??
+          conceptNote.overview?.executiveSummary ??
+          "",
+      ),
       // Preserve numeric id when present; avoid treating 0 as missing
       documentType:
         conceptNote.docType && conceptNote.docType.id != null
@@ -401,35 +405,48 @@ export default function EditConceptNotePage() {
 
     // Thematic areas removed — do not include them in payload
 
-    const payload = new FormData();
-    payload.append("title", values.title || "Untitled Draft");
-    payload.append("doc_type", String(docTypeVal));
-    payload.append(
-      "executive_summary",
-      values.executiveSummary || "No summary provided.",
-    );
-    payload.append("organization", String(orgVal));
-    payload.append("document_category", values.documentCategory || "new");
+    if (values.file instanceof File) {
+      const payload = new FormData();
+      payload.append("title", values.title || "Untitled Draft");
+      payload.append("doc_type", String(docTypeVal));
+      payload.append(
+        "executive_summary",
+        values.executiveSummary || "No summary provided.",
+      );
+      payload.append("organization", String(orgVal));
+      payload.append("document_category", values.documentCategory || "new");
 
-    const strategicObjectiveIds = Array.isArray(values.strategicObjectives)
-      ? values.strategicObjectives.map((objectiveId) => Number(objectiveId))
-      : [];
+      const strategicObjectiveIds = Array.isArray(values.strategicObjectives)
+        ? values.strategicObjectives.map((objectiveId) => Number(objectiveId))
+        : [];
 
-    strategicObjectiveIds.forEach((objectiveId) => {
-      payload.append("strategic_objective_ids", String(objectiveId));
-    });
+      strategicObjectiveIds.forEach((objectiveId) => {
+        payload.append("strategic_objective_ids", String(objectiveId));
+      });
 
+      const parsedUnit = values.unit ? Number(values.unit) : NaN;
+      if (!Number.isNaN(parsedUnit) && parsedUnit > 0) {
+        payload.append("unit", String(parsedUnit));
+      }
+
+      payload.append("file", values.file);
+      return payload;
+    }
+
+    const payload: Record<string, any> = {
+      title: values.title || "Untitled Draft",
+      doc_type: docTypeVal,
+      executive_summary: values.executiveSummary || "No summary provided.",
+      organization: orgVal,
+      document_category: values.documentCategory || "new",
+      strategic_objective_ids: Array.isArray(values.strategicObjectives)
+        ? values.strategicObjectives.map((objectiveId) => Number(objectiveId))
+        : [],
+    };
     const parsedUnit = values.unit ? Number(values.unit) : NaN;
     if (!Number.isNaN(parsedUnit) && parsedUnit > 0) {
-      payload.append("unit", String(parsedUnit));
+      payload.unit = parsedUnit;
     }
-
-    // No thematic areas to append
-
-    if (values.file instanceof File) {
-      payload.append("file", values.file);
-    }
-
     return payload;
   };
 
@@ -481,6 +498,22 @@ export default function EditConceptNotePage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const onInvalid = (errors: any) => {
+    console.error("Form validation errors:", errors);
+    toast.error("Form validation failed. Please check all fields.");
+
+    Object.keys(errors).forEach((key) => {
+      const fieldError = errors[key];
+      if (fieldError?.message) {
+        toast.error(`${key}: ${fieldError.message}`);
+      } else if (Array.isArray(fieldError)) {
+        fieldError.forEach((err: any) => {
+          if (err?.message) toast.error(`${key}: ${err.message}`);
+        });
+      }
+    });
   };
 
   if (isLoading) {
@@ -983,7 +1016,10 @@ export default function EditConceptNotePage() {
             <div className="flex flex-col gap-2 p-1">
               <Button
                 className="h-11 w-full font-semibold shadow-sm"
-                onClick={form.handleSubmit((data) => handleSubmit(data, true))}
+                onClick={form.handleSubmit(
+                  (data) => handleSubmit(data, true),
+                  onInvalid,
+                )}
                 disabled={isSaving}
               >
                 {isSaving ? (
@@ -997,8 +1033,9 @@ export default function EditConceptNotePage() {
                 <Button
                   variant="outline"
                   className="h-10 font-medium"
-                  onClick={form.handleSubmit((data) =>
-                    handleSubmit(data, false),
+                  onClick={form.handleSubmit(
+                    (data) => handleSubmit(data, false),
+                    onInvalid,
                   )}
                   disabled={isSaving}
                 >

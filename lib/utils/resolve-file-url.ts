@@ -53,12 +53,15 @@ export const getPublicFileUrl = resolveFileUrl;
 
 /** Resolve the best available concept note attachment URL from a detail payload. */
 export function resolveConceptNoteDocumentUrl(note: {
+  file?: string | null;
   overview?: { file?: string | null } | null;
   versions?: Array<{ file?: string | null; isLatest?: boolean | null }> | null;
   attachments?: Array<{ url?: string | null; file?: string | null }> | null;
 }): string | null {
+  if (!note) return null;
   const versionFiles = note.versions ?? [];
   const candidates: Array<string | null | undefined> = [
+    note.file,
     note.overview?.file,
     ...versionFiles
       .filter((version) => version.isLatest && version.file)

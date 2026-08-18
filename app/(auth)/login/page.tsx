@@ -4,7 +4,7 @@
 // PSR Platform — Login Page (NextAuth v5)
 // ============================================================================
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -50,11 +50,41 @@ export default function LoginPage() {
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const hasAutoSubmittedRef = useRef(false);
 
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
+
+  useEffect(() => {
+    const urlEmail = searchParams.get("email");
+    const urlPassword = searchParams.get("password");
+
+    if (urlEmail) {
+      form.setValue("email", urlEmail);
+    }
+    if (urlPassword) {
+      form.setValue("password", urlPassword);
+    }
+
+    if (urlEmail || urlPassword) {
+      // Clean up sensitive credentials from the address bar
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("email");
+      params.delete("password");
+      const cleanUrl = params.toString()
+        ? `${window.location.pathname}?${params.toString()}`
+        : window.location.pathname;
+      window.history.replaceState({}, "", cleanUrl);
+
+      // Auto-submit if both credentials were provided in search params
+      if (urlEmail && urlPassword && !hasAutoSubmittedRef.current) {
+        hasAutoSubmittedRef.current = true;
+        onSubmit({ email: urlEmail, password: urlPassword });
+      }
+    }
+  }, [searchParams]);
 
   async function ensureMinDelay(startTime: number, ms = 800) {
     const elapsed = Date.now() - startTime;
@@ -156,7 +186,11 @@ export default function LoginPage() {
         <CardContent>
           <Form {...form}>
             <form
-              onSubmit={form.handleSubmit(onSubmit)}
+              method="POST"
+              onSubmit={(e) => {
+                e.preventDefault();
+                form.handleSubmit(onSubmit)(e);
+              }}
               className="space-y-4"
               noValidate
             >

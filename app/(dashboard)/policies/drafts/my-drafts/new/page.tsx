@@ -141,7 +141,10 @@ export default function NewPolicyDraftPage() {
   const lastSavedSignatureRef = useRef<string>("");
 
   const { data: approvedConceptsRes, isLoading: isLoadingConcepts } =
-    useConceptNotes({ current_status: "policy_draft_ready" }, backendToken);
+    useConceptNotes(
+      { current_status: "policy_draft_ready", available_for_draft: true },
+      backendToken,
+    );
   const approvedConcepts = approvedConceptsRes?.data || [];
   const { data: policyDocumentTypes = [] } = usePolicyDocumentTypes();
   const { data: organizationTypes = [] } = useOrganizationTypes();

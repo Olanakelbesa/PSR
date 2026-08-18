@@ -324,7 +324,10 @@ export default function PolicyDraftsPage() {
   const draftStatistics = manageResponse?.meta?.statistics;
 
   const { data: draftReadyConceptsRes, isLoading: isLoadingConcepts } =
-    useConceptNotes({ current_status: "policy_draft_ready", limit: 1 }, backendToken);
+    useConceptNotes(
+      { current_status: "policy_draft_ready", available_for_draft: true, limit: 1 },
+      backendToken,
+    );
   const draftReadyCount = draftReadyConceptsRes?.meta?.total ?? 0;
 
   const [actionFilter, setActionFilter] = useState<ActionFilter>("all");
