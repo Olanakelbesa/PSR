@@ -16,7 +16,10 @@ import {
   RefreshCw,
   Inbox,
   ThumbsUp,
+  Copy,
+  Check,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +30,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +52,13 @@ import { Badge } from "@/components/ui/badge";
 import { usePolicyDraftsMyReviews } from "@/lib/queries/policy-drafts";
 import { cn } from "@/lib/utils";
 
-type ReviewQueueFilter = "all" | "under_review" | "resubmitted" | "review_completed" | "new_submissions" | "approved";
+type ReviewQueueFilter =
+  | "all"
+  | "under_review"
+  | "resubmitted"
+  | "review_completed"
+  | "new_submissions"
+  | "approved";
 
 const QUEUE_FILTER_COPY: Record<
   Exclude<ReviewQueueFilter, "all">,
@@ -95,221 +110,98 @@ const QUEUE_FILTER_COPY: Record<
 };
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  submitted: { label: "Submitted", className: "bg-blue-100 text-blue-700 border-blue-200" },
-  under_review: { label: "Under Review", className: "bg-amber-100 text-amber-700 border-amber-200" },
-  review_completed: { label: "Review Completed", className: "bg-purple-100 text-purple-700 border-purple-200" },
-  psr_approved: { label: "PSR Approved", className: "bg-green-100 text-green-700 border-green-200" },
-  repository_registered: { label: "Registered", className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-  resubmission_required: { label: "Revision Requested", className: "bg-orange-100 text-orange-700 border-orange-200" },
-  resubmitted: { label: "Resubmitted", className: "bg-purple-100 text-purple-700 border-purple-200" },
+  submitted: {
+    label: "Submitted",
+    className: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800",
+  },
+  under_review: {
+    label: "Under Review",
+    className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+  },
+  review_completed: {
+    label: "Review Completed",
+    className: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800",
+  },
+  psr_approved: {
+    label: "PSR Approved",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+  },
+  repository_registered: {
+    label: "Registered in Repository",
+    className: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
+  },
+  resubmission_required: {
+    label: "Revision Required",
+    className: "bg-yellow-50 text-yellow-800 border-yellow-200 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800",
+  },
+  resubmitted: {
+    label: "Resubmitted",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800",
+  },
 };
 
-const columns: ColumnDef<any>[] = [
-  {
-    accessorKey: "title",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent px-0 text-foreground"
-      >
-        Draft Document
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-      </Button>
-    ),
-    cell: ({ row }) => {
-      const policy = row.original;
-      return (
-        <div className="flex flex-col gap-1 py-1.5 min-w-[280px] max-w-[400px]">
-          <Link
-            href={`/policies/drafts/review-draft/${policy.id}`}
-            className="font-bold text-[14px] leading-tight text-foreground hover:text-primary transition-colors line-clamp-2"
-            onClick={(e) => e.stopPropagation()}
+function StatusBadge({ status, display }: { status: string; display?: string }) {
+  const normalized = status ? status.toLowerCase().replace(/[\s-]+/g, "_") : "under_review";
+  const cfg = STATUS_CONFIG[normalized] ?? {
+    label: display || (status ? status.replace(/_/g, " ") : "Under Review"),
+    className: "bg-muted text-muted-foreground border-border",
+  };
+  return (
+    <Badge
+      variant="outline"
+      className={cn("text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap", cfg.className)}
+    >
+      {display || cfg.label}
+    </Badge>
+  );
+}
+
+// ── Helper: Copiable Version Badge ─────────────────────────────────────────────
+function CopiableVersionCell({ version }: { version?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displayVersion = version || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!version) return;
+    navigator.clipboard.writeText(version);
+    setCopied(true);
+    toast.success(`Copied "${version}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!version}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[11px] font-bold text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
           >
-            {policy.title}
-          </Link>
-          <p className="text-[11px] text-muted-foreground line-clamp-1 font-medium">
-            {policy.organization?.name || "Institution Partner"}
-          </p>
-        </div>
-      );
-    },
-  },
-  {
-    accessorKey: "versionNumber",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent text-foreground"
-      >
-        Version
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-      </Button>
-    ),
-    cell: ({ row }) => {
-      const version = row.getValue("versionNumber") as string;
-      return (
-        <Badge variant="outline" className="font-mono text-[10px] bg-muted/50 border-muted-foreground/20 font-bold">
-          {version || "PD-0001-V1"}
-        </Badge>
-      );
-    },
-  },
-  {
-    accessorKey: "docType",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent text-foreground"
-      >
-        Type
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-      </Button>
-    ),
-    cell: ({ row }) => {
-      const docType = row.original.docType;
-      return (
-        <Badge
-          variant="outline"
-          className="text-[11px] font-semibold bg-primary/5 text-primary border-primary/10"
-        >
-          {docType?.name || "Policy"}
-        </Badge>
-      );
-    },
-    filterFn: (row, id, value) => {
-      if (!value) return true;
-      const docTypeName = row.original.docType?.name;
-      return docTypeName === value;
-    },
-  },
-
-  {
-    accessorKey: "updatedAt",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent text-foreground"
-      >
-        Updated
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-      </Button>
-    ),
-    cell: ({ row }) => {
-      const date = row.getValue("updatedAt") as string;
-      return (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium font-sans">
-          <Calendar className="h-3.5 w-3.5 text-muted-foreground/85" />
-          <span>
-            {new Date(date).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </span>
-        </div>
-      );
-    },
-  },
-  {
-    accessorKey: "currentStatus",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent text-foreground"
-      >
-        Status
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-      </Button>
-    ),
-    cell: ({ row }) => {
-      const status = row.getValue("currentStatus") as string;
-      const display = row.original.currentStatusDisplay || status;
-      
-      let badgeStyle = "bg-muted text-muted-foreground border-muted-foreground/10";
-      if (["submitted", "resubmitted"].includes(status)) {
-        badgeStyle = "bg-blue-50 text-blue-700 border-blue-200/60 dark:bg-blue-950/30 dark:text-blue-400";
-      } else if (["under_review", "review_completed"].includes(status)) {
-        badgeStyle = "bg-amber-50 text-amber-700 border-amber-200/60 dark:bg-amber-950/30 dark:text-amber-400";
-      } else if (status === "psr_approved") {
-        badgeStyle = "bg-green-50 text-green-700 border-green-200/60 dark:bg-green-950/30 dark:text-green-400";
-      } else if (status === "repository_registered") {
-        badgeStyle = "bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/30 dark:text-emerald-400";
-      } else if (status === "resubmission_required") {
-        badgeStyle = "bg-orange-50 text-orange-700 border-orange-200/60 dark:bg-orange-950/30 dark:text-orange-400";
-      }
-      
-      return (
-        <Badge variant="outline" className={cn("font-semibold text-[11px] px-2.5 py-0.5 rounded-full capitalize shadow-sm", badgeStyle)}>
-          {display.replace(/_/g, " ")}
-        </Badge>
-      );
-    },
-    filterFn: (row, id, value) => {
-      if (!value) return true;
-      return value === row.getValue(id);
-    },
-  },
-  {
-    id: "actions",
-    cell: ({ row }) => {
-      const policy = row.original;
-
-      return (
-        <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full"
-              >
-                <span className="sr-only">Open menu</span>
-                <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-[180px] p-1 shadow-xl border-muted-foreground/20"
-            >
-              <DropdownMenuLabel className="text-xs text-muted-foreground px-2 py-1.5 font-normal uppercase tracking-wider">
-                Review Actions
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator className="bg-muted/50" />
-              <DropdownMenuItem asChild>
-                <Link
-                  href={`/policies/drafts/review-draft/${policy.id}`}
-                  className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
-                >
-                  <Eye className="h-4 w-4 mr-2" />
-                  View Details
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href={`/policies/drafts/review-draft/${policy.id}/review`}
-                  className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
-                >
-                  <ClipboardCheck className="h-4 w-4 mr-2" />
-                  Evaluate Checklist
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-muted/50" />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      );
-    },
-  },
-];
+            <span>{displayVersion}</span>
+            {version && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {version ? "Click to copy version" : "No version assigned"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 const statusOptions = [
   { value: "under_review", label: "Under Review" },
   { value: "review_completed", label: "Review Completed" },
-  { value: "psr_approved", label: "Approved" },
+  { value: "psr_approved", label: "PSR Approved" },
   { value: "repository_registered", label: "Registered in Repository" },
   { value: "resubmission_required", label: "Revision Requested" },
   { value: "resubmitted", label: "Resubmitted" },
@@ -344,6 +236,161 @@ export default function PolicyDraftsMyReviewsPage() {
     }
   }, [myReviewsResponse?.meta?.statistics]);
 
+  const columns: ColumnDef<any>[] = [
+    {
+      accessorKey: "title",
+      header: ({ column }) => (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          className="h-8 font-semibold hover:bg-transparent px-0 text-foreground"
+        >
+          Draft Document
+          <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
+        </Button>
+      ),
+      cell: ({ row }) => {
+        const policy = row.original;
+        return (
+          <div className="py-2 min-w-[200px] max-w-[440px]">
+            <Link
+              href={`/policies/drafts/review-draft/${policy.id}`}
+              className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {policy.title}
+            </Link>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "versionNumber",
+      header: () => <span className="font-semibold text-sm">Version</span>,
+      cell: ({ row }) => {
+        const version = row.getValue("versionNumber") as string;
+        return <CopiableVersionCell version={version} />;
+      },
+    },
+    {
+      accessorKey: "docType",
+      header: () => <span className="font-semibold text-sm">Type</span>,
+      cell: ({ row }) => {
+        const docType = row.original.docType;
+        return (
+          <span className="text-[13px] font-medium text-foreground">
+            {docType?.name || "Strategy/Framework"}
+          </span>
+        );
+      },
+      filterFn: (row, id, value) => {
+        if (!value) return true;
+        return row.original.docType?.name === value;
+      },
+    },
+    {
+      accessorKey: "updatedAt",
+      header: ({ column }) => (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          className="h-8 font-semibold hover:bg-transparent text-foreground"
+        >
+          Updated
+          <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
+        </Button>
+      ),
+      cell: ({ row }) => {
+        const date = row.getValue("updatedAt") as string;
+        return (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5" />
+            <span>
+              {date
+                ? new Date(date).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : "—"}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "currentStatus",
+      header: ({ column }) => (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          className="h-8 font-semibold hover:bg-transparent text-foreground"
+        >
+          Status
+          <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
+        </Button>
+      ),
+      cell: ({ row }) => {
+        const status = row.original.currentStatus;
+        const display = row.original.currentStatusDisplay;
+        return <StatusBadge status={status} display={display} />;
+      },
+      filterFn: (row, id, value) => {
+        if (!value) return true;
+        return row.original.currentStatus === value;
+      },
+    },
+    {
+      id: "actions",
+      cell: ({ row }) => {
+        const policy = row.original;
+
+        return (
+          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full cursor-pointer"
+                >
+                  <span className="sr-only">Open menu</span>
+                  <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="w-[180px] p-1 shadow-xl border-muted-foreground/20"
+              >
+                <DropdownMenuLabel className="text-xs text-muted-foreground px-2 py-1.5 font-normal uppercase tracking-wider">
+                  Review Actions
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="bg-muted/50" />
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={`/policies/drafts/review-draft/${policy.id}`}
+                    className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
+                  >
+                    <Eye className="h-4 w-4 mr-2" />
+                    View Details
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={`/policies/drafts/review-draft/${policy.id}/review`}
+                    className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
+                  >
+                    <ClipboardCheck className="h-4 w-4 mr-2" />
+                    Evaluate Checklist
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        );
+      },
+    },
+  ];
+
   const typeOptions = useMemo(() => {
     const uniqueTypes = new Set<string>();
     policies.forEach((p: any) => {
@@ -376,7 +423,7 @@ export default function PolicyDraftsMyReviewsPage() {
       resubmitted: policies.filter((p) => p.currentStatus === "resubmitted").length,
       reviewCompleted: policies.filter((p) => p.currentStatus === "review_completed").length,
       approved: policies.filter((p) =>
-        ["psr_approved", "repository_registered"].includes(p.currentStatus)
+        ["psr_approved", "repository_registered"].includes(p.currentStatus),
       ).length,
     };
   }, [draftStatistics, cachedStats, policies]);
@@ -426,16 +473,16 @@ export default function PolicyDraftsMyReviewsPage() {
       iconBg: "bg-purple-100",
       border: "border-purple-200/70 bg-purple-50/20",
       activeRing: "ring-purple-500/60 border-purple-300",
-      sub: "Revised and sent back for review",
+      sub: "Revised and sent back",
     },
     {
       key: "review_completed",
       label: "Review Done",
       value: stats.reviewCompleted,
-      icon: <CheckCircle2 className="h-4 w-4 text-green-500" />,
-      iconBg: "bg-green-100",
-      border: "border-green-100/50 bg-green-50/10",
-      activeRing: "ring-green-500/60 border-green-300",
+      icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" />,
+      iconBg: "bg-emerald-100",
+      border: "border-emerald-100/50 bg-emerald-50/10",
+      activeRing: "ring-emerald-500/60 border-emerald-300",
       sub: "Completed assessments",
     },
     {
@@ -452,10 +499,10 @@ export default function PolicyDraftsMyReviewsPage() {
       key: "approved",
       label: "Approved",
       value: stats.approved,
-      icon: <ThumbsUp className="h-4 w-4 text-emerald-500" />,
-      iconBg: "bg-emerald-100",
-      border: "border-emerald-100/50 bg-emerald-50/10",
-      activeRing: "ring-emerald-500/60 border-emerald-300",
+      icon: <ThumbsUp className="h-4 w-4 text-green-500" />,
+      iconBg: "bg-green-100",
+      border: "border-green-100/50 bg-green-50/10",
+      activeRing: "ring-green-500/60 border-green-300",
       sub: "Ready for repository",
     },
   ];

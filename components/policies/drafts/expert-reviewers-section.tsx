@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { ChevronDown, CheckCircle2, Clock } from "lucide-react";
+import { ChevronDown, CheckCircle2, Clock, Users, ShieldCheck } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -104,20 +104,25 @@ export function ExpertReviewersSection({ reviews, totalCount }: ExpertReviewersS
   };
 
   return (
-    <Card className="shadow-sm border-primary/10">
-      <CardHeader className="pb-3 sm:pb-4">
-        <CardTitle className="text-sm sm:text-base flex items-center justify-between gap-2">
-          <span className="truncate">Expert Reviewers</span>{" "}
-          <Badge variant="secondary" className="font-normal text-xs sm:text-sm flex-shrink-0">
-            {/* {totalCount ?? expertReviews.length} */}
-          </Badge>
+    <Card className="shadow-xs border-border/60 overflow-hidden">
+      <CardHeader className="py-3.5 px-5 border-b bg-muted/30 flex flex-row items-center justify-between">
+        <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <Users className="h-3.5 w-3.5 text-primary" />
+          <span>Expert Evaluations</span>
         </CardTitle>
+        {expertReviews.length > 0 && (
+          <Badge variant="outline" className="text-[10px] font-bold">
+            {expertReviews.filter((r) => r.status === "completed").length}/{expertReviews.length} Graded
+          </Badge>
+        )}
       </CardHeader>
-      <CardContent className="space-y-2 sm:space-y-3">
+      <CardContent className="p-4 space-y-3">
         {expertReviews.length === 0 ? (
-          <div className="text-center py-3 sm:py-4 border border-dashed rounded-lg">
-            <p className="text-xs sm:text-sm text-muted-foreground italic">
-              No experts assigned yet.
+          <div className="text-center py-6 border border-dashed rounded-xl bg-muted/20 space-y-1.5">
+            <Users className="h-6 w-6 text-muted-foreground/40 mx-auto" />
+            <p className="text-xs font-semibold text-foreground">No Experts Assigned</p>
+            <p className="text-[11px] text-muted-foreground">
+              Expert evaluations will appear here once assigned and submitted.
             </p>
           </div>
         ) : (
@@ -126,67 +131,74 @@ export function ExpertReviewersSection({ reviews, totalCount }: ExpertReviewersS
               key={versionGroup.version}
               open={expandedVersions.has(versionGroup.version)}
               onOpenChange={(isOpen) => handleVersionToggle(versionGroup.version, isOpen)}
+              className="space-y-2"
             >
               <CollapsibleTrigger asChild>
-                <button className="w-full text-left hover:bg-muted/70 transition-colors p-2.5 sm:p-3 rounded-lg border border-primary/10 bg-muted/50">
-                  <div className="flex items-center justify-between gap-2 sm:gap-3 flex-wrap">
-                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <button className="w-full text-left hover:bg-muted/60 transition-colors p-3 rounded-xl border border-border/60 bg-muted/30 cursor-pointer">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 min-w-0">
                       <ChevronDown
                         className={cn(
-                          "h-4 w-4 text-muted-foreground transition-transform flex-shrink-0",
-                          expandedVersions.has(versionGroup.version) && "rotate-180"
+                          "h-3.5 w-3.5 text-muted-foreground transition-transform flex-shrink-0",
+                          expandedVersions.has(versionGroup.version) && "rotate-180",
                         )}
                       />
-                      <span className="font-semibold text-sm truncate">{versionGroup.version}</span>
+                      <span className="font-bold text-xs font-mono">{versionGroup.version}</span>
                       {versionGroup.isLatest && (
-                        <Badge variant="default" className="text-[9px] sm:text-[10px] bg-blue-600 flex-shrink-0 whitespace-nowrap">
+                        <Badge variant="secondary" className="text-[9px] font-bold bg-primary/10 text-primary">
                           Latest
                         </Badge>
                       )}
                     </div>
-                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 sm:gap-3 flex-shrink-0">
-                      <div className="text-right sm:text-left text-xs text-muted-foreground leading-tight">
-                        <div className="whitespace-nowrap">{versionGroup.reviews.length} reviewer{versionGroup.reviews.length !== 1 ? "s" : ""}</div>
-                        {versionGroup.pendingCount > 0 && (
-                          <div className="text-orange-600 font-medium whitespace-nowrap">{versionGroup.pendingCount} pending</div>
-                        )}
-                      </div>
-                      {versionGroup.averageScore !== null && versionGroup.completedCount > 0 && (
-                        <div className="text-sm font-semibold whitespace-nowrap">
-                          Avg: <span className={versionGroup.averageScore >= 75 ? "text-green-600" : "text-orange-600"}>{versionGroup.averageScore}%</span>
-                        </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      {versionGroup.averageScore !== null && versionGroup.completedCount > 0 ? (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[10px] font-bold font-mono",
+                            versionGroup.averageScore >= 75
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300",
+                          )}
+                        >
+                          Avg: {versionGroup.averageScore}%
+                        </Badge>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground font-medium">
+                          {versionGroup.pendingCount} pending
+                        </span>
                       )}
                     </div>
                   </div>
                 </button>
               </CollapsibleTrigger>
-              <CollapsibleContent className="pt-1.5 sm:pt-2 space-y-1.5 sm:space-y-2">
+              <CollapsibleContent className="space-y-2 pt-1">
                 {versionGroup.reviews.map((rev) => (
                   <div
                     key={rev.id}
-                    className="flex flex-col xs:flex-row xs:items-center justify-between gap-1.5 xs:gap-2 sm:gap-3 p-1.5 xs:p-2 sm:p-3 bg-muted/30 rounded-lg border border-primary/5"
+                    className="flex items-center justify-between gap-2 p-2.5 bg-card rounded-xl border border-border/50 shadow-2xs"
                   >
-                    <div className="flex items-start xs:items-center gap-1.5 xs:gap-2 sm:gap-3 flex-1">
-                      <AvatarUI className="h-7 xs:h-8 w-7 xs:w-8 flex-shrink-0">
-                        <AvatarFallbackUI className="text-[9px] xs:text-[10px] bg-primary/10 text-primary">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <AvatarUI className="h-8 w-8 shrink-0 border ring-1 ring-border/40">
+                        <AvatarFallbackUI className="text-[10px] font-bold bg-primary/10 text-primary">
                           {rev.reviewer.firstName[0]}
                           {rev.reviewer.lastName[0]}
                         </AvatarFallbackUI>
                       </AvatarUI>
                       <div className="flex flex-col min-w-0 flex-1">
-                        <span className="text-xs xs:text-sm font-medium truncate">
+                        <span className="text-xs font-bold truncate text-foreground">
                           {rev.reviewer.firstName} {rev.reviewer.lastName}
                         </span>
-                        <span className="text-[9px] xs:text-[10px] text-muted-foreground uppercase flex items-center gap-0.5">
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                           {rev.status === "completed" ? (
                             <>
-                              <CheckCircle2 className="h-2.5 w-2.5 xs:h-3 xs:w-3 text-green-500 flex-shrink-0" />{" "}
-                              Graded
+                              <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Graded</span>
                             </>
                           ) : (
                             <>
-                              <Clock className="h-2.5 w-2.5 xs:h-3 xs:w-3 text-orange-400 flex-shrink-0" />{" "}
-                              Pending
+                              <Clock className="h-3 w-3 text-amber-500 shrink-0" />
+                              <span className="text-amber-700 dark:text-amber-400 font-medium">Pending</span>
                             </>
                           )}
                         </span>
@@ -194,9 +206,12 @@ export function ExpertReviewersSection({ reviews, totalCount }: ExpertReviewersS
                     </div>
                     {rev.score !== null && (
                       <Badge
+                        variant="outline"
                         className={cn(
-                          "font-mono font-bold text-white text-[10px] xs:text-xs self-start xs:self-center flex-shrink-0 px-1.5 xs:px-2",
-                          rev.score >= 75 ? "bg-green-600 hover:bg-green-600" : "bg-orange-500 hover:bg-orange-50"
+                          "font-mono font-bold text-xs shrink-0 px-2 py-0.5",
+                          rev.score >= 75
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            : "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300",
                         )}
                       >
                         {rev.score}%

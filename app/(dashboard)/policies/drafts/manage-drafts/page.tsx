@@ -16,7 +16,12 @@ import {
   AlertCircle,
   RefreshCw,
   Inbox,
+  Copy,
+  Check,
+  User,
+  Mail,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +32,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared";
@@ -44,6 +55,7 @@ import {
 } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { resolveFileUrl } from "@/lib/utils/resolve-file-url";
 
 type ManageStatusFilter =
   | "all"
@@ -89,6 +101,316 @@ const QUEUE_FILTER_COPY: Record<
   },
 };
 
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  submitted: {
+    label: "Submitted",
+    className: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800",
+  },
+  under_review: {
+    label: "Under Review",
+    className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+  },
+  review_completed: {
+    label: "Review Completed",
+    className: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800",
+  },
+  psr_approved: {
+    label: "PSR Approved",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+  },
+  repository_registered: {
+    label: "Registered in Repository",
+    className: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
+  },
+  resubmission_required: {
+    label: "Revision Required",
+    className: "bg-yellow-50 text-yellow-800 border-yellow-200 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800",
+  },
+  resubmitted: {
+    label: "Resubmitted",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800",
+  },
+};
+
+function StatusBadge({ status, display }: { status: string; display?: string }) {
+  const normalized = status ? status.toLowerCase().replace(/[\s-]+/g, "_") : "submitted";
+  const cfg = STATUS_CONFIG[normalized] ?? {
+    label: display || (status ? status.replace(/_/g, " ") : "Submitted"),
+    className: "bg-muted text-muted-foreground border-border",
+  };
+  return (
+    <Badge
+      variant="outline"
+      className={cn("text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full whitespace-nowrap", cfg.className)}
+    >
+      {display || cfg.label}
+    </Badge>
+  );
+}
+
+// ── Helper: Copiable Version Badge ─────────────────────────────────────────────
+function CopiableVersionCell({ version }: { version?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displayVersion = version || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!version) return;
+    navigator.clipboard.writeText(version);
+    setCopied(true);
+    toast.success(`Copied "${version}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!version}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[11px] font-bold text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
+          >
+            <span>{displayVersion}</span>
+            {version && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {version ? "Click to copy version" : "No version assigned"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+// ── Reviewer Avatar Styling Helpers ────────────────────────────────────────────
+const avatarStyles = [
+  "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/60 dark:text-blue-300 dark:border-blue-800",
+  "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/60 dark:text-purple-300 dark:border-purple-800",
+  "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-300 dark:border-emerald-800",
+  "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/60 dark:text-amber-300 dark:border-amber-800",
+  "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-900/60 dark:text-rose-300 dark:border-rose-800",
+];
+
+function getInitials(name?: string) {
+  if (!name) return "R";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return parts[0].slice(0, 2).toUpperCase();
+}
+
+// ── Helper: Assigned Reviewers Cell ────────────────────────────────────────────
+function AssignedReviewersCell({ draft }: { draft: any }) {
+  const reviewers = draft.assignedReviewers || draft.assigned_reviewers || [];
+  const count = draft.assignedReviewersCount ?? draft.assigned_reviewers_count ?? reviewers.length;
+  const displayReviewers = reviewers.slice(0, 3);
+
+  if (count === 0) {
+    return (
+      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+        0 reviewers
+      </Badge>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex -space-x-2 overflow-hidden py-1">
+        {displayReviewers.map((rev: any, idx: number) => {
+          const revName = rev.fullName || rev.full_name || `Reviewer ${idx + 1}`;
+          const initials = getInitials(revName);
+          const resolvedAvatar = resolveFileUrl(rev.photoUrl || rev.photo_url) || undefined;
+          const colorStyle = avatarStyles[idx % avatarStyles.length];
+
+          return (
+            <TooltipProvider key={rev.id || idx}>
+              <Tooltip delayDuration={150}>
+                <TooltipTrigger asChild>
+                  <Avatar className="h-7 w-7 border-2 border-background ring-1 ring-border shrink-0 shadow-2xs cursor-pointer hover:z-10 transition-transform hover:scale-110">
+                    {resolvedAvatar ? (
+                      <AvatarImage src={resolvedAvatar} alt={revName} />
+                    ) : null}
+                    <AvatarFallback
+                      className={cn(
+                        "text-[10px] font-bold flex items-center justify-center size-full",
+                        colorStyle,
+                      )}
+                    >
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="top"
+                  className="p-3.5 max-w-[270px] z-50 bg-popover text-popover-foreground border border-border shadow-xl rounded-xl"
+                >
+                  <div className="flex items-start gap-3">
+                    <Avatar className="h-10 w-10 shrink-0 border-2 border-border/60 shadow-xs">
+                      {resolvedAvatar ? (
+                        <AvatarImage src={resolvedAvatar} alt={revName} />
+                      ) : null}
+                      <AvatarFallback
+                        className={cn(
+                          "text-xs font-bold flex items-center justify-center size-full",
+                          colorStyle,
+                        )}
+                      >
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <p className="font-bold text-xs text-foreground truncate">
+                        {revName}
+                      </p>
+                      <Badge
+                        variant="secondary"
+                        className="text-[10px] py-0.5 px-2 font-medium bg-primary/10 text-primary border-0 block w-fit truncate"
+                      >
+                        {rev.role || "Expert Reviewer"}
+                      </Badge>
+                      {rev.email && (
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-1 truncate">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" />
+                          <span className="truncate">{rev.email}</span>
+                        </p>
+                      )}
+                      {(rev.status || rev.isCompleted !== undefined || rev.is_completed !== undefined) && (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[10px] capitalize font-bold px-2 py-0.5 mt-1 border block w-fit",
+                            (rev.isCompleted || rev.is_completed || rev.status === "graded")
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300",
+                          )}
+                        >
+                          {rev.status ? rev.status.replace(/_/g, " ") : (rev.isCompleted || rev.is_completed) ? "Completed" : "Pending"}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          );
+        })}
+      </div>
+      <Badge
+        variant="secondary"
+        className="text-[11px] font-medium px-2 py-0.5 whitespace-nowrap"
+      >
+        {count} {count === 1 ? "reviewer" : "reviewers"}
+      </Badge>
+    </div>
+  );
+}
+
+// ── Helper: Review Progress Cell ───────────────────────────────────────────────
+function ReviewProgressCell({ draft }: { draft: any }) {
+  const assigned = draft.assignedReviewersCount ?? draft.assigned_reviewers_count ?? (draft.assignedReviewers?.length || draft.assigned_reviewers?.length || 0);
+  const completed = draft.reviewsCompletedCount ?? draft.reviews_completed_count ?? 
+    (draft.assignedReviewers?.filter((r: any) => r.isCompleted || r.is_completed || r.status === "graded").length || 0);
+  const pct = assigned > 0 ? Math.round((completed / assigned) * 100) : 0;
+  const list = draft.assignedReviewers || draft.assigned_reviewers || [];
+
+  const progressContent = (
+    <div
+      className="space-y-1.5 min-w-[130px] cursor-pointer py-1 group/progress"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground group-hover/progress:text-foreground transition-colors">
+          {completed}/{assigned}
+        </span>
+        <span className="text-[10px] font-bold text-foreground">{pct}%</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden ring-1 ring-border/30">
+        <div
+          className={cn(
+            "h-full rounded-full transition-all duration-500",
+            pct === 100
+              ? "bg-green-500"
+              : pct > 0
+                ? "bg-amber-400"
+                : "bg-muted-foreground/30",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-[10px] text-muted-foreground group-hover/progress:text-foreground/80 transition-colors">
+        {assigned === 0
+          ? "No reviewers"
+          : pct === 100
+            ? "All reviewed"
+            : `${completed} of ${assigned} reviewed`}
+      </p>
+    </div>
+  );
+
+  if (list.length === 0) {
+    return progressContent;
+  }
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={100}>
+        <TooltipTrigger asChild>
+          {progressContent}
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          className="p-3.5 min-w-[270px] max-w-[320px] z-50 bg-popover text-popover-foreground border border-border shadow-xl rounded-xl space-y-2.5"
+        >
+          <div className="flex items-center justify-between border-b pb-2">
+            <p className="text-xs font-bold text-foreground">Review Progress</p>
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px] font-bold",
+                pct === 100
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300",
+              )}
+            >
+              {completed}/{assigned} Completed
+            </Badge>
+          </div>
+          <div className="space-y-2 max-h-[220px] overflow-y-auto">
+            {list.map((rev: any, idx: number) => (
+              <div key={rev.id || idx} className="flex items-center justify-between text-xs gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                  <span className="truncate font-medium">{rev.fullName || rev.full_name || `Reviewer ${idx + 1}`}</span>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[9px] capitalize shrink-0 font-semibold px-1.5 py-0",
+                    (rev.isCompleted || rev.is_completed || rev.status === "graded")
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400",
+                  )}
+                >
+                  {rev.status ? rev.status.replace(/_/g, " ") : (rev.isCompleted || rev.is_completed) ? "Completed" : "Pending"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 const statusOptions = [
   { value: "submitted", label: "Submitted" },
   { value: "under_review", label: "Under Review" },
@@ -99,7 +421,7 @@ const statusOptions = [
   { value: "resubmitted", label: "Resubmitted" },
 ];
 
-export default function PolicyDraftsPage() {
+export default function ManagePolicyDraftsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -145,63 +467,35 @@ export default function PolicyDraftsPage() {
       cell: ({ row }) => {
         const policy = row.original;
         return (
-          <div className="flex flex-col gap-1.5 py-2 min-w-[280px] max-w-[400px]">
+          <div className="py-2 min-w-[180px] max-w-[360px]">
             <Link
               href={`/policies/drafts/manage-drafts/${policy.id}`}
-              className="font-bold text-[14px] leading-tight text-foreground hover:text-primary transition-colors line-clamp-2"
+              className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
               onClick={(e) => e.stopPropagation()}
             >
               {policy.title}
             </Link>
-            <p className="text-[12px] text-muted-foreground line-clamp-1">
-              {policy.organization?.name || "Department of Health Policy"}
-            </p>
           </div>
         );
       },
     },
     {
       accessorKey: "versionNumber",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="h-8 font-semibold hover:bg-transparent"
-        >
-          Version
-          <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-        </Button>
-      ),
+      header: () => <span className="font-semibold text-sm">Version</span>,
       cell: ({ row }) => {
         const versionNumber = row.getValue("versionNumber") as string;
-        return (
-          <Badge variant="outline" className="font-mono text-[10px] bg-muted/50 border-muted-foreground/20">
-            {versionNumber || "V1"}
-          </Badge>
-        );
+        return <CopiableVersionCell version={versionNumber} />;
       },
     },
     {
       accessorKey: "docType",
-      header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="h-8 font-semibold hover:bg-transparent"
-        >
-          Type
-          <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
-        </Button>
-      ),
+      header: () => <span className="font-semibold text-sm">Type</span>,
       cell: ({ row }) => {
         const docType = row.original.docType;
         return (
-          <Badge
-            variant="outline"
-            className="text-[11px] font-medium bg-muted/50 text-muted-foreground"
-          >
-            {docType?.name || "Policy"}
-          </Badge>
+          <span className="text-[13px] font-medium text-foreground">
+            {docType?.name || "Strategy/Framework"}
+          </span>
         );
       },
       filterFn: (row, id, value) => {
@@ -209,24 +503,34 @@ export default function PolicyDraftsPage() {
       },
     },
     {
+      id: "assignedReviewers",
+      header: () => <span className="font-semibold text-sm">Assigned Reviewers</span>,
+      cell: ({ row }) => <AssignedReviewersCell draft={row.original} />,
+    },
+    {
+      id: "reviewProgress",
+      header: () => <span className="font-semibold text-sm">Review Progress</span>,
+      cell: ({ row }) => <ReviewProgressCell draft={row.original} />,
+    },
+    {
       accessorKey: "submittedBy",
-      header: () => <span className="ml-4 font-semibold">Submitted By</span>,
+      header: () => <span className="font-semibold text-sm">Submitted By</span>,
       cell: ({ row }) => {
         const submitter = row.original.submittedBy;
         if (!submitter) {
-          return <span className="text-muted-foreground text-[12px] ml-4 font-medium italic">Anonymous</span>;
+          return <span className="text-muted-foreground text-[12px] font-medium italic">Anonymous</span>;
         }
         return (
-          <div className="flex items-center gap-2 ml-4">
-            <Avatar className="h-8 w-8 border shadow-sm ring-1 ring-border/50">
-              <AvatarImage src={submitter.photoUrl || undefined} />
+          <div className="flex items-center gap-2.5">
+            <Avatar className="h-8 w-8 border shadow-2xs shrink-0 ring-1 ring-border/50">
+              <AvatarImage src={resolveFileUrl(submitter.photoUrl) ?? undefined} />
               <AvatarFallback className="text-[10px] font-bold bg-primary/10 text-primary">
                 {submitter.fullName?.split(" ").map((n: string) => n[0]).join("") || "U"}
               </AvatarFallback>
             </Avatar>
-            <div className="flex flex-col">
-              <span className="text-xs font-semibold text-foreground leading-tight">{submitter.fullName}</span>
-              <span className="text-[10px] text-muted-foreground leading-none mt-0.5">{submitter.email}</span>
+            <div className="flex flex-col overflow-hidden max-w-[140px]">
+              <span className="text-xs font-semibold text-foreground truncate">{submitter.fullName}</span>
+              <span className="text-[10px] text-muted-foreground truncate">{row.original.organization?.name || submitter.email}</span>
             </div>
           </div>
         );
@@ -250,11 +554,13 @@ export default function PolicyDraftsPage() {
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Calendar className="h-3.5 w-3.5" />
             <span>
-              {new Date(date).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {date
+                ? new Date(date).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })
+                : "—"}
             </span>
           </div>
         );
@@ -274,26 +580,8 @@ export default function PolicyDraftsPage() {
       ),
       cell: ({ row }) => {
         const status = row.original.currentStatus;
-        const display = row.original.currentStatusDisplay || status;
-
-        let badgeStyles = "bg-slate-100 text-slate-800 border-slate-200/50 hover:bg-slate-100";
-        if (["submitted", "resubmitted"].includes(status)) {
-          badgeStyles = "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-50";
-        } else if (["under_review", "review_completed"].includes(status)) {
-          badgeStyles = "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-50";
-        } else if (status === "psr_approved") {
-          badgeStyles = "bg-green-50 text-green-700 border-green-200 hover:bg-green-50";
-        } else if (status === "repository_registered") {
-          badgeStyles = "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-50";
-        } else if (status === "resubmission_required") {
-          badgeStyles = "bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-50";
-        }
-
-        return (
-          <Badge variant="outline" className={`font-semibold text-xs py-0.5 px-2.5 rounded-full ${badgeStyles}`}>
-            {display}
-          </Badge>
-        );
+        const display = row.original.currentStatusDisplay;
+        return <StatusBadge status={status} display={display} />;
       },
       filterFn: (row, id, value) => {
         return value === row.original.currentStatus;
@@ -310,7 +598,7 @@ export default function PolicyDraftsPage() {
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full"
+                  className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full cursor-pointer"
                 >
                   <span className="sr-only">Open menu</span>
                   <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
@@ -393,7 +681,7 @@ export default function PolicyDraftsPage() {
       reviewCompleted: policies.filter((p) => p.currentStatus === "review_completed").length,
       resubmitted: policies.filter((p) => p.currentStatus === "resubmitted").length,
       approved: policies.filter((p) =>
-        ["psr_approved", "repository_registered"].includes(p.currentStatus)
+        ["psr_approved", "repository_registered"].includes(p.currentStatus),
       ).length,
     };
   }, [draftStatistics, cachedStats, policies]);
@@ -453,7 +741,7 @@ export default function PolicyDraftsPage() {
       iconBg: "bg-emerald-100",
       border: "border-emerald-100/50 bg-emerald-50/10",
       activeRing: "ring-emerald-500/60 border-emerald-300",
-      sub: "Reviews done, PSR decision pending",
+      sub: "Reviews done, decision pending",
     },
     {
       key: "resubmitted",

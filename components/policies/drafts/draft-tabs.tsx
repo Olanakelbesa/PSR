@@ -1,11 +1,14 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import {
   FileText,
   ClipboardCheck,
   Clock,
   Activity,
   MessageSquare,
+  Paperclip,
+  GitBranch,
   Loader2,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,53 +29,131 @@ interface DraftTabsProps {
   draft: any;
   mode?: "draft" | "repository";
   isFeedbackVisible?: boolean;
+  isReviewMode?: boolean;
   publicFeedbacks?: DocumentFeedbackItem[];
   loadingPublicFeedbacks?: boolean;
+  activeTab?: string;
+  onTabChange?: (tab: string) => void;
+  activeDocumentId?: "draft" | "concept_note";
+  onActiveDocumentChange?: (docId: "draft" | "concept_note") => void;
 }
 
 export function DraftTabs({
   draft,
   mode = "draft",
   isFeedbackVisible = true,
+  isReviewMode = false,
   publicFeedbacks = [],
   loadingPublicFeedbacks = false,
+  activeTab: externalActiveTab,
+  onTabChange,
+  activeDocumentId,
+  onActiveDocumentChange,
 }: DraftTabsProps) {
   const isRepository = mode === "repository";
 
+  const [internalActiveTab, setInternalActiveTab] = useState("overview");
+
+  useEffect(() => {
+    if (externalActiveTab) {
+      setInternalActiveTab(externalActiveTab);
+    }
+  }, [externalActiveTab]);
+
+  const currentTab = externalActiveTab || internalActiveTab;
+
+  const handleTabChange = (val: string) => {
+    setInternalActiveTab(val);
+    onTabChange?.(val);
+  };
+
+  const documentUrl = resolveFileUrl(
+    isRepository
+      ? typeof draft.draftFile === "string"
+        ? draft.draftFile
+        : draft.documentUrl ?? ""
+      : draft.documentUrl ??
+          (typeof draft.draftFile === "string" ? draft.draftFile : draft.url) ??
+          "",
+  ) ?? "";
+
+  const documentFileName =
+    draft.documentFileName ??
+    draft.draftFile?.name ??
+    draft.serialNumber ??
+    draft.title ??
+    "Document";
+
+  const conceptNoteUrl = resolveFileUrl(
+    draft.conceptNoteFile ?? draft.concept_note?.file ?? draft.conceptNote?.file ?? "",
+  ) ?? "";
+
+  const conceptNoteFileName =
+    draft.conceptNoteFileName ??
+    (draft.conceptNoteTitle ? `${draft.conceptNoteTitle}.pdf` : undefined) ??
+    (draft.conceptNoteLabel ? `${draft.conceptNoteLabel}_Document.pdf` : "Approved_Concept_Note.pdf");
+
+  const totalDocumentsCount = (documentUrl ? 1 : 0) + (conceptNoteUrl ? 1 : 0);
+
   return (
-    <Tabs defaultValue="overview" className="w-full">
-      <TabsList className="bg-muted/50 p-1 w-full justify-start overflow-x-auto">
-        <TabsTrigger value="overview" className="gap-2">
-          <FileText className="h-4 w-4" /> Overview
-        </TabsTrigger>
-        <TabsTrigger value="document" className="gap-2">
-          <FileText className="h-4 w-4" /> Document
-        </TabsTrigger>
-        {!isRepository && isFeedbackVisible && (
-          <TabsTrigger value="feedback" className="gap-2">
-            <ClipboardCheck className="h-4 w-4" /> Expert Feedback
-            <Badge variant="secondary" className="ml-1 text-[10px] px-1 h-4">
-              {draft.reviews?.length || 0}
-            </Badge>
-          </TabsTrigger>
-        )}
-        {isRepository && (
-          <TabsTrigger value="reader-feedback" className="gap-2">
-            <MessageSquare className="h-4 w-4" /> Feedback
-            {publicFeedbacks && publicFeedbacks.length > 0 && (
-              <Badge variant="secondary" className="ml-1 text-[10px] px-1 h-4">
-                {publicFeedbacks.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-        )}
-        <TabsTrigger value="versions" className="gap-2">
-          <Activity className="h-4 w-4" /> Versions
-        </TabsTrigger>
-        <TabsTrigger value="timeline" className="gap-2">
-          <Clock className="h-4 w-4" /> Timeline
-        </TabsTrigger>
-      </TabsList>
+    <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
+      <div className="bg-muted/60 dark:bg-muted/40 p-1.5 rounded-2xl border border-border/40 shadow-xs backdrop-blur-md overflow-x-auto scrollbar-none">
+        <TabsList className="w-full justify-start bg-transparent p-0 gap-1.5 h-auto border-none shadow-none min-w-max">
+          {[
+            { value: "overview", label: "Overview", icon: FileText },
+            {
+              value: "document",
+              label: "Document",
+              icon: Paperclip,
+              badge: totalDocumentsCount > 0 ? totalDocumentsCount : undefined,
+            },
+            ...(!isRepository && isFeedbackVisible
+              ? [
+                  {
+                    value: "feedback",
+                    label: "Expert Feedback",
+                    icon: ClipboardCheck,
+                    badge: draft.reviews?.length > 0 ? draft.reviews.length : undefined,
+                  },
+                ]
+              : []),
+            ...(isRepository
+              ? [
+                  {
+                    value: "reader-feedback",
+                    label: "Feedback",
+                    icon: MessageSquare,
+                    badge: publicFeedbacks?.length > 0 ? publicFeedbacks.length : undefined,
+                  },
+                ]
+              : []),
+            {
+              value: "versions",
+              label: "Versions",
+              icon: GitBranch,
+              badge: draft.versionHistory?.length > 1 ? draft.versionHistory.length : undefined,
+            },
+            { value: "timeline", label: "Timeline", icon: Clock },
+          ].map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-xs rounded-xl h-10 px-4 font-semibold text-xs text-muted-foreground hover:text-foreground transition-all duration-200 border border-transparent data-[state=active]:border-border/60 gap-2 cursor-pointer"
+            >
+              <tab.icon className="h-4 w-4 shrink-0" />
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && tab.badge > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] px-1.5 py-0.5 font-bold bg-primary/10 text-primary border-none rounded-md"
+                >
+                  {tab.badge}
+                </Badge>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
@@ -84,28 +165,17 @@ export function DraftTabs({
       </TabsContent>
 
       {/* Document Tab */}
-      <TabsContent value="document" className="mt-6">
+      <TabsContent value="document" className="mt-6 space-y-6">
         <DraftDocument
-          url={
-            resolveFileUrl(
-              isRepository
-                ? typeof draft.draftFile === "string"
-                  ? draft.draftFile
-                  : draft.documentUrl ?? ""
-                : draft.documentUrl ??
-                (typeof draft.draftFile === "string"
-                  ? draft.draftFile
-                  : draft.url) ??
-                "",
-            ) ?? ""
-          }
-          fileName={
-            draft.documentFileName ??
-            draft.draftFile?.name ??
-            draft.serialNumber ??
-            draft.title ??
-            "Document"
-          }
+          url={documentUrl}
+          fileName={documentFileName}
+          version={draft.versionNumber}
+          conceptNoteUrl={conceptNoteUrl}
+          conceptNoteFileName={conceptNoteFileName}
+          conceptNoteLabel={draft.conceptNoteLabel ? `Concept Note (${draft.conceptNoteLabel})` : "Approved Concept Note"}
+          conceptNoteVersion={draft.conceptNoteVersion}
+          activeDocumentId={activeDocumentId}
+          onActiveDocumentChange={onActiveDocumentChange}
         />
       </TabsContent>
 
@@ -186,15 +256,14 @@ export function DraftTabs({
       )}
 
       {/* Versions Tab */}
-      <TabsContent value="versions" className="mt-6">
+      <TabsContent value="versions" className="mt-6 space-y-6">
         <DraftVersions versionHistory={draft.versionHistory} />
       </TabsContent>
 
       {/* Timeline Tab */}
-      <TabsContent value="timeline" className="mt-6">
-        <DraftTimeline draft={draft} mode={mode} />
+      <TabsContent value="timeline" className="mt-6 space-y-6">
+        <DraftTimeline draft={draft} mode={mode} isReviewMode={isReviewMode} />
       </TabsContent>
     </Tabs>
   );
 }
-
