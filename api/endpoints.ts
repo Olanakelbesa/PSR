@@ -155,6 +155,9 @@ export const API_ENDPOINTS = {
     DELETE: (id: string | number) => `/v1/policy-repository/${id}/`,
     REGISTER: "/v1/policy-repository/register/",
     DOWNLOAD: (id: string | number) => `/v1/policy-repository/${id}/download/`,
+    PUBLISH_VERSION: (id: string | number) => `/v1/policy-repository/${id}/publish-version/`,
+    REVERT_VERSION: (id: string | number, versionId: string | number) =>
+      `/v1/policy-repository/${id}/revert-version/${versionId}/`,
   },
 
   // ── Calls for Proposals ───────────────────────────────────────────────────

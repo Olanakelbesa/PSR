@@ -270,19 +270,39 @@ export function mapPolicyRepositoryDetail(
     classificationId: registryMetadata?.classification?.id ?? null,
     classificationName: registryMetadata?.classification?.name ?? null,
     classificationCode: registryMetadata?.classification?.code ?? null,
-    versionHistory: versionCode
-      ? [
-          {
-            version: versionCode,
-            date: approvalDate || effectiveDate,
-            author: { firstName: "Repository", lastName: "" },
-            description: `Registered policy document (${documentType}).`,
-            status: "current",
-            size: documentType,
-            file: documentUrl,
-          },
-        ]
-      : [],
+    versionHistory: Array.isArray(root.version_history || root.versionHistory) && (root.version_history || root.versionHistory).length > 0
+      ? (root.version_history || root.versionHistory).map((vh: any) => {
+          const authorName = vh.author?.name || vh.author_name || "Ministry of Health";
+          const [firstName, ...rest] = authorName.split(" ");
+          return {
+            id: vh.id ?? null,
+            version: vh.version || vh.version_number || versionCode || "v1.0",
+            versionCode: vh.version_code || null,
+            serialNumber: vh.serial_number || null,
+            date: vh.date || vh.created_at || approvalDate || effectiveDate,
+            author: { firstName, lastName: rest.join(" ") },
+            description: vh.description || `Registered policy version (${documentType}).`,
+            status: vh.status || (vh.is_current ? "current" : "archived"),
+            isCurrent: vh.is_current !== undefined ? Boolean(vh.is_current) : (vh.status === "current"),
+            size: vh.size || documentType,
+            file: resolveFileUrl(vh.file) || vh.file || null,
+            isOfficialRecord: Boolean(vh.is_official_repository_record),
+          };
+        })
+      : versionCode
+        ? [
+            {
+              version: versionCode,
+              date: approvalDate || effectiveDate,
+              author: { firstName: "Ministry of Health", lastName: "" },
+              description: `Official registered policy document (${documentType}).`,
+              status: "current",
+              size: documentType,
+              file: documentUrl,
+              isOfficialRecord: true,
+            },
+          ]
+        : [],
     timeline,
   };
 }
@@ -467,3 +487,70 @@ export function useUpdateRegisteredPolicy(id: string | number) {
     },
   });
 }
+
+export function usePublishPolicyVersion(id: string | number) {
+  const queryClient = useQueryClient();
+  return useMutation<
+    any,
+    any,
+    {
+      version_number: string;
+      document_file: File;
+      effective_date: string;
+      approval_date?: string;
+      summary_of_changes?: string;
+    }
+  >({
+    mutationFn: async (variables) => {
+      const formData = new FormData();
+      formData.append("version_number", variables.version_number.trim());
+      formData.append("document_file", variables.document_file);
+      formData.append("effective_date", variables.effective_date);
+      if (variables.approval_date) {
+        formData.append("approval_date", variables.approval_date);
+      }
+      if (variables.summary_of_changes) {
+        formData.append("summary_of_changes", variables.summary_of_changes.trim());
+      }
+
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_REPOSITORY.PUBLISH_VERSION(id),
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        },
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
+      queryClient.invalidateQueries({
+        queryKey: ["policy-repository-detail", String(id)],
+      });
+      void invalidateDashboardAnalytics(queryClient);
+    },
+  });
+}
+
+export function useRevertPolicyVersion(policyId: string | number) {
+  const queryClient = useQueryClient();
+  return useMutation<any, any, string | number>({
+    mutationFn: async (versionId) => {
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_REPOSITORY.REVERT_VERSION(policyId, versionId),
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
+      queryClient.invalidateQueries({
+        queryKey: ["policy-repository-detail", String(policyId)],
+      });
+      void invalidateDashboardAnalytics(queryClient);
+    },
+  });
+}
+
+

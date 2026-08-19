@@ -18,12 +18,17 @@ import {
   Lock,
   Shield,
   Trash2,
+  Calendar,
+  Eye,
+  FileText,
+  Copy,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -35,6 +40,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared/data-table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   downloadRemoteFile,
@@ -67,17 +78,19 @@ const ACCESS_ICONS: Record<
     icon: Globe,
     label: "Public",
     className:
-      "bg-green-100 text-green-700 border-green-200 hover:bg-green-100",
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300",
   },
   internal: {
     icon: Shield,
     label: "Internal",
-    className: "bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-100",
+    className:
+      "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300",
   },
   restricted: {
     icon: Lock,
     label: "Restricted",
-    className: "bg-red-100 text-red-700 border-red-200 hover:bg-red-100",
+    className:
+      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300",
   },
 };
 
@@ -90,6 +103,48 @@ function formatDate(value?: string) {
     month: "short",
     day: "numeric",
   });
+}
+
+// ── Helper: Copiable Serial Badge ─────────────────────────────────────────────
+function CopiableSerialCell({ serial }: { serial?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displaySerial = serial || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!serial) return;
+    navigator.clipboard.writeText(serial);
+    setCopied(true);
+    toast.success(`Copied "${serial}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!serial}
+            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[10px] font-bold text-muted-foreground hover:text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
+          >
+            <span>{displaySerial}</span>
+            {serial && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {serial ? "Click to copy serial number" : "No serial number"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
 }
 
 export default function RepositoryDashboardPage() {
@@ -179,7 +234,7 @@ export default function RepositoryDashboardPage() {
           const result = await recordDownload.mutateAsync(policy.id);
           fileUrl = result.draftFile ?? fileUrl;
         } catch {
-          // Still download if the count endpoint is unavailable.
+          // Still download if count endpoint fails
         }
 
         await downloadRemoteFile(
@@ -206,42 +261,45 @@ export default function RepositoryDashboardPage() {
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
             className="h-8 px-0 font-semibold hover:bg-transparent"
           >
-            Policy
+            Policy Document
             <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
           </Button>
         ),
         cell: ({ row }) => {
           const policy = row.original;
           return (
-            <div className="min-w-[240px] max-w-[360px] py-1">
-              <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+            <div className="min-w-[240px] max-w-[400px] py-1.5 space-y-1">
+              <Link
+                href={`/policies/repository/${policy.id}`}
+                className="line-clamp-2 text-[14px] font-bold leading-snug text-foreground hover:text-primary transition-colors"
+                onClick={(e) => e.stopPropagation()}
+              >
                 {policy.draftPolicy}
-              </p>
-              <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-                {policy.organizationName || "—"}
-              </p>
-              <p className="mt-1 w-fit rounded border border-dashed bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                {policy.serialNumber || policy.versionCode || "—"}
-              </p>
+              </Link>
+              <div className="flex items-center gap-2">
+                <CopiableSerialCell serial={policy.serialNumber || policy.versionCode} />
+                {policy.organizationName && (
+                  <span className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                    {policy.organizationName}
+                  </span>
+                )}
+              </div>
             </div>
           );
         },
       },
       {
         accessorKey: "docType",
-        header: "Type",
+        header: () => <span className="font-semibold text-sm">Type</span>,
         cell: ({ row }) => (
-          <Badge
-            variant="outline"
-            className="text-[10px] font-bold uppercase"
-          >
-            {row.original.docType || "—"}
-          </Badge>
+          <span className="text-[13px] font-medium text-foreground">
+            {row.original.docType || "Strategy/Framework"}
+          </span>
         ),
       },
       {
         accessorKey: "accessLevel",
-        header: "Access",
+        header: () => <span className="font-semibold text-sm">Access</span>,
         cell: ({ row }) => {
           const accessKey = (row.original.accessLevel ?? "public").toLowerCase();
           const accessCfg = ACCESS_ICONS[accessKey] ?? ACCESS_ICONS.public;
@@ -250,11 +308,11 @@ export default function RepositoryDashboardPage() {
             <Badge
               variant="outline"
               className={cn(
-                "flex w-fit items-center gap-1 text-[10px] font-bold",
+                "flex w-fit items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full",
                 accessCfg.className,
               )}
             >
-              <AccessIcon className="h-2.5 w-2.5" />
+              <AccessIcon className="h-3 w-3" />
               {accessCfg.label}
             </Badge>
           );
@@ -268,28 +326,30 @@ export default function RepositoryDashboardPage() {
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
             className="h-8 font-semibold hover:bg-transparent"
           >
-            Effective
+            Effective Date
             <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
           </Button>
         ),
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">
-            {formatDate(row.original.effectiveDate)}
-          </span>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+            <Calendar className="h-3.5 w-3.5 text-muted-foreground/80" />
+            <span>{formatDate(row.original.effectiveDate)}</span>
+          </div>
         ),
       },
       {
         accessorKey: "status",
-        header: "Status",
+        header: () => <span className="font-semibold text-sm">Status</span>,
         cell: ({ row }) => {
           const isPublished = row.original.status === "Published";
           return (
             <Badge
+              variant="outline"
               className={cn(
-                "text-[10px] font-bold",
+                "text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full",
                 isPublished
-                  ? "border border-green-200 bg-green-100 text-green-700 hover:bg-green-100"
-                  : "border border-amber-200 bg-amber-100 text-amber-700 hover:bg-amber-100",
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-amber-200 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
               )}
             >
               {row.original.status}
@@ -310,7 +370,7 @@ export default function RepositoryDashboardPage() {
           </Button>
         ),
         cell: ({ row }) => (
-          <span className="tabular-nums text-sm font-medium text-muted-foreground">
+          <span className="tabular-nums text-xs font-bold font-mono text-muted-foreground px-2 py-0.5 bg-muted/40 rounded-md border border-border/50">
             {row.original.downloadCount ?? 0}
           </span>
         ),
@@ -329,11 +389,22 @@ export default function RepositoryDashboardPage() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 gap-1.5 px-2.5"
+                className="h-8 gap-1.5 px-2.5 rounded-lg shadow-2xs font-semibold text-xs"
+                asChild
+              >
+                <Link href={`/policies/repository/${policy.id}`}>
+                  <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                  View
+                </Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1.5 px-2.5 rounded-lg shadow-2xs font-semibold text-xs"
                 asChild
               >
                 <Link href={`/policies/repository/${policy.id}/edit`}>
-                  <Pencil className="h-4 w-4" />
+                  <Pencil className="h-3.5 w-3.5" />
                   Edit
                 </Link>
               </Button>
@@ -341,15 +412,15 @@ export default function RepositoryDashboardPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 gap-1.5 px-2.5 text-primary hover:bg-muted"
+                  className="h-8 gap-1.5 px-2.5 rounded-lg shadow-2xs text-primary hover:bg-primary/5 font-semibold text-xs"
                   disabled={isDownloading}
                   title="Download document"
                   onClick={(event) => void handleDownload(policy, event)}
                 >
                   {isDownloading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Download className="h-4 w-4" />
+                    <Download className="h-3.5 w-3.5" />
                   )}
                   Download
                 </Button>
@@ -358,11 +429,11 @@ export default function RepositoryDashboardPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 gap-1.5 px-2.5 text-red-600 hover:bg-red-50 hover:text-red-700"
+                  className="h-8 gap-1.5 px-2.5 rounded-lg shadow-2xs text-red-600 hover:bg-red-50 hover:text-red-700 font-semibold text-xs border-red-200"
                   title="Delete policy"
                   onClick={() => setDeleteTarget(policy)}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                   Delete
                 </Button>
               )}
@@ -371,20 +442,20 @@ export default function RepositoryDashboardPage() {
         },
       },
     ],
-    [downloadingId, handleDownload],
+    [downloadingId, handleDownload, canDelete],
   );
 
   const toolbar = (
-    <div className="flex flex-col gap-4 bg-card p-4 rounded-xl border shadow-sm">
+    <div className="flex flex-col gap-4 bg-card p-4 rounded-2xl border shadow-xs">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <p className="text-sm font-semibold text-foreground">Policy registry</p>
+          <p className="text-sm font-bold text-foreground">Policy Registry</p>
           <p className="text-xs text-muted-foreground">
             {queueFilter === "published"
               ? "Showing published policies"
               : queueFilter === "unpublished"
                 ? "Showing unpublished policies"
-                : `${totalItems} polic${totalItems === 1 ? "y" : "ies"} found`}
+                : `${totalItems} polic${totalItems === 1 ? "y" : "ies"} in registry`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -392,14 +463,14 @@ export default function RepositoryDashboardPage() {
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search title, serial, org…"
-              className="h-10 w-full pl-9 sm:w-60 focus-visible:ring-primary/20"
+              className="h-9 w-full pl-9 sm:w-60 focus-visible:ring-primary/20 rounded-xl text-xs"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="h-10 w-40 focus:ring-primary/20">
+            <SelectTrigger className="h-9 w-40 focus:ring-primary/20 rounded-xl text-xs">
               <SelectValue placeholder="All types" />
             </SelectTrigger>
             <SelectContent>
@@ -413,7 +484,7 @@ export default function RepositoryDashboardPage() {
           </Select>
 
           <Select value={accessFilter} onValueChange={setAccessFilter}>
-            <SelectTrigger className="h-10 w-32 focus:ring-primary/20">
+            <SelectTrigger className="h-9 w-32 focus:ring-primary/20 rounded-xl text-xs">
               <SelectValue placeholder="Access" />
             </SelectTrigger>
             <SelectContent>
@@ -427,7 +498,7 @@ export default function RepositoryDashboardPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-10"
+              className="h-9 rounded-xl text-xs"
               onClick={() => setQueueFilter("all")}
             >
               Clear status filter
@@ -451,7 +522,7 @@ export default function RepositoryDashboardPage() {
   }> = [
     {
       key: "all",
-      label: "Total registered",
+      label: "Total Registered",
       value: stats.total,
       icon: Library,
       color: "text-primary",
@@ -462,24 +533,24 @@ export default function RepositoryDashboardPage() {
     },
     {
       key: "ready",
-      label: "Ready for Repository registration",
+      label: "Ready for Registration",
       value: stats.readyForRegistration,
       icon: FileCheck2,
       color: "text-teal-600",
       bg: "bg-teal-50",
       border: "border-teal-200",
       activeRing: "ring-teal-500/60 border-teal-300",
-      sub: "Approved drafts awaiting registration",
+      sub: "Approved drafts awaiting registry",
     },
     {
       key: "published",
       label: "Published",
       value: stats.published,
       icon: Globe,
-      color: "text-green-600",
-      bg: "bg-green-50",
-      border: "border-green-200",
-      activeRing: "ring-green-500/60 border-green-300",
+      color: "text-emerald-600",
+      bg: "bg-emerald-50",
+      border: "border-emerald-200",
+      activeRing: "ring-emerald-500/60 border-emerald-300",
       sub: "Live in the public registry",
     },
     {
@@ -491,22 +562,22 @@ export default function RepositoryDashboardPage() {
       bg: "bg-amber-50",
       border: "border-amber-200",
       activeRing: "ring-amber-500/60 border-amber-300",
-      sub: "Registered but not yet published",
+      sub: "Registered but unpublished",
     },
   ];
 
   return (
     <PageContainer
       title="Policy Repository"
-      description="National Policy Knowledge Management System — registered, versioned, and published policy documents"
+      description="National Policy Knowledge Management System — registered, versioned, and published policy documents."
       actions={
         <Button
           asChild
-          className="bg-primary text-white shadow-md hover:bg-primary/90"
+          className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold"
         >
           <Link href="/policies/repository/create">
-            <Plus className="mr-2 h-4 w-4" />
-            Register Policy
+            <Plus className="h-4 w-4" />
+            <span>Register Policy</span>
           </Link>
         </Button>
       }
@@ -529,7 +600,7 @@ export default function RepositoryDashboardPage() {
                   }
                 }}
                 className={cn(
-                  "cursor-pointer border shadow-sm transition-all hover:shadow-md",
+                  "cursor-pointer border shadow-xs transition-all hover:shadow-md rounded-2xl",
                   stat.border,
                   isActive && cn("ring-2 shadow-md", stat.activeRing),
                 )}
@@ -539,14 +610,14 @@ export default function RepositoryDashboardPage() {
                     <stat.icon className={cn("h-5 w-5", stat.color)} />
                   </div>
                   <div>
-                    <div className="text-2xl font-black">
+                    <div className="text-2xl font-bold">
                       {isLoading && !repositoryResponse ? (
                         <Skeleton className="h-8 w-12" />
                       ) : (
                         stat.value
                       )}
                     </div>
-                    <p className="text-xs font-medium text-muted-foreground">
+                    <p className="text-xs font-semibold text-muted-foreground">
                       {stat.label}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground/80">
@@ -560,7 +631,7 @@ export default function RepositoryDashboardPage() {
         </div>
 
         {isLoading && !repositoryResponse ? (
-          <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
+          <div className="rounded-2xl border bg-card p-6 shadow-xs space-y-4">
             <Skeleton className="h-10 w-full max-w-md" />
             <div className="space-y-3">
               {[...Array(6)].map((_, i) => (
