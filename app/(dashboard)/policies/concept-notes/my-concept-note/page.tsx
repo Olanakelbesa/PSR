@@ -191,14 +191,9 @@ export default function ConceptNotesPage() {
         </Button>
       ),
       cell: ({ row }) => (
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground shadow-sm ring-1 ring-border/50">
-            <FileText className="h-4 w-4" />
-          </div>
-          <span className="text-[13px] font-medium text-foreground">
-            {row.original.docType?.name ?? "—"}
-          </span>
-        </div>
+        <span className="text-[13px] font-medium text-foreground">
+          {row.original.docType?.name ?? "—"}
+        </span>
       ),
     },
     {
@@ -285,19 +280,24 @@ export default function ConceptNotesPage() {
     {
       id: "version",
       accessorKey: "version",
-      header: () => <span className="ml-4">Version</span>,
+      header: ({ column }) => (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          className="h-8 font-semibold hover:bg-transparent"
+        >
+          Version
+          <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
+        </Button>
+      ),
       cell: ({ row }) => {
         const version = row.original.versionNumber;
         if (!version)
           return <span className="text-muted-foreground text-xs">—</span>;
         return (
-          <div className="flex items-center gap-3">
-            <div className="flex flex-col">
-              <span className="text-[13px] font-medium text-foreground">
-                {version}
-              </span>
-            </div>
-          </div>
+          <span className="text-[13px] font-medium text-foreground font-mono">
+            {version}
+          </span>
         );
       },
     },

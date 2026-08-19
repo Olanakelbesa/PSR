@@ -1,13 +1,15 @@
 "use client";
 
-import { FileText, Tag, Eye, Download } from "lucide-react";
+import { useMemo } from "react";
+import {
+  FileText,
+  Tag,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { extractFileName, resolveFileUrl } from "@/lib/utils/resolve-file-url";
-import { CONCEPT_NOTE_SUMMARY_PANEL_CLASS } from "@/lib/utils/word-count";
-import { getConceptNoteAttachmentKind } from "@/lib/utils/concept-note-attachments";
-import { toast } from "sonner";
+import { countWords } from "@/lib/utils/word-count";
 
 interface ConceptNoteOverviewProps {
   note: any;
@@ -17,101 +19,74 @@ interface ConceptNoteOverviewProps {
 
 export function ConceptNoteOverview({
   note,
-  setViewingFile,
   isReviewMode,
 }: ConceptNoteOverviewProps) {
   const summary = note.overview?.executiveSummary ?? note.background ?? "";
-  const thematicAreas =
-    note.overview?.thematicAreas ?? note.thematicAreas ?? [];
   const strategicObjectives =
     note.strategicObjectives ?? note.strategic_objectives ?? [];
-  const supportingFile =
-    resolveFileUrl(
-      note.overview?.file ??
-        note.versions?.find((version: any) => version.isLatest)?.file ??
-        note.attachments?.find((attachment: any) => attachment?.url && attachment.url !== "#")?.url ??
-        note.attachments?.find((attachment: any) => attachment?.file && attachment.file !== "#")?.file ??
-        null,
-    ) ?? null;
-  const supportingFileName =
-    note.attachments?.find((attachment: any) => attachment?.name)?.name ??
-    extractFileName(
-      note.overview?.file ??
-        note.versions?.find((version: any) => version.isLatest)?.file ??
-        note.attachments?.find((attachment: any) => attachment?.url && attachment.url !== "#")?.url ??
-        note.attachments?.find((attachment: any) => attachment?.file && attachment.file !== "#")?.file ??
-        null,
-    ) ??
-    `${note.title}.pdf`;
-  const supportingFileKind = supportingFile
-    ? getConceptNoteAttachmentKind(supportingFile)
-    : null;
 
-  const handleOpenAttachment = () => {
-    if (!supportingFile) return;
+  const currentStatus = (
+    note.currentStatus?.status ||
+    note.status?.name ||
+    note.status ||
+    ""
+  )
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const isRevisionRequired = currentStatus === "revision_required";
+  const isNotAccepted =
+    currentStatus === "not_accepted" || currentStatus === "rejected";
+  const rejectionFeedback =
+    note.rejectionReason ||
+    note.screeningDecisionRemarks ||
+    note.remarks ||
+    null;
 
-    if (supportingFileKind === "pdf" || supportingFileKind === "word") {
-      setViewingFile?.({
-        name: supportingFileName,
-        url: supportingFile,
-      });
-      return;
-    }
-
-    toast.error("Only PDF and Word (.doc, .docx) attachments are supported.");
-  };
-
-  const metadataRows = [
-    { label: "Concept ID", value: note.currentStatus?.conceptId || note.id },
-    { label: "Current Status", value: note.currentStatus?.status || note.status?.name || note.status || "Under Review" },
-    { label: "Document Type", value: note.docType?.name || note.documentType?.name || "N/A" },
-    { label: "Category", value: note.documentCategory || "N/A" },
-    { label: "Organization", value: note.organization?.name || "N/A" },
-    { label: "Unit", value: note.unit?.name || "N/A" },
-    { label: "Latest Version", value: note.currentStatus?.version || note.versionNumber || note.versions?.find((version: any) => version.isLatest)?.versionNumber || "N/A" },
-    ...(!isReviewMode ? [{ label: "Submitted By", value: note.submittedBy?.fullName || "N/A" }] : []),
-  ];
+  const summaryWordCount = useMemo(() => countWords(summary), [summary]);
 
   return (
     <div className="space-y-6">
-      <Card className="shadow-sm border-primary/10">
-        <CardHeader className="border-b bg-muted/30 pb-4">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" /> Concept Metadata
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-5">
-          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {metadataRows.map((item) => (
-              <div key={item.label} className="space-y-1">
-                <dt className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  {item.label}
-                </dt>
-                <dd className="text-sm font-semibold break-words">
-                  {item.value || "N/A"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
+      {/* Rejection / Revision Required Alert Banner */}
+      {(isRevisionRequired || isNotAccepted) && rejectionFeedback && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-5 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200 shadow-2xs">
+          <div className="flex items-center gap-2.5 font-bold text-sm">
+            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+            <span>Reviewer Feedback & Rationale</span>
+          </div>
+          <p className="mt-2.5 text-xs italic leading-relaxed pl-6 border-l-2 border-rose-400">
+            &ldquo;{rejectionFeedback}&rdquo;
+          </p>
+          {isRevisionRequired && (
+            <p className="mt-3 text-[11px] text-rose-700/90 dark:text-rose-300/90 font-medium">
+              Please review the feedback above, update your concept note, and resubmit for review.
+            </p>
+          )}
+        </div>
+      )}
 
-      <Card className="shadow-sm border-primary/10">
-        <CardHeader className="border-b bg-muted/30 pb-4">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" /> Executive Summary
+      {/* Executive Summary Card (Clean without nested inner borders) */}
+      <Card className="shadow-xs border-border/60 overflow-hidden">
+        <CardHeader className="border-b bg-muted/30 py-3.5 px-6 flex flex-row items-center justify-between gap-4">
+          <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
+            <FileText className="h-4 w-4 text-primary" />
+            Executive Summary
           </CardTitle>
+          {summaryWordCount > 0 && (
+            <Badge variant="outline" className="text-[11px] font-semibold px-2.5 py-0.5 bg-background border-border/60">
+              {summaryWordCount} {summaryWordCount === 1 ? "word" : "words"}
+            </Badge>
+          )}
         </CardHeader>
-        <CardContent className="pt-6 p-6 sm:p-8">
-          <div className={CONCEPT_NOTE_SUMMARY_PANEL_CLASS}>
-            {summary ? (
-              summary.includes("<") && summary.includes(">") ? (
-                <div
-                  className="prose prose-sm dark:prose-invert max-w-none w-full text-slate-700 dark:text-slate-300 leading-relaxed"
-                  dangerouslySetInnerHTML={{ __html: summary }}
-                />
-              ) : (
-                summary
+        <CardContent className="p-6 sm:p-8">
+          {summary ? (
+            summary.includes("<") && summary.includes(">") ? (
+              <div
+                className="prose prose-sm dark:prose-invert max-w-none w-full text-foreground/90 leading-relaxed break-words space-y-4"
+                dangerouslySetInnerHTML={{ __html: summary }}
+              />
+            ) : (
+              <div className="space-y-4 text-sm text-foreground/90 leading-relaxed break-words">
+                {summary
                   .replace(/\r\n/g, "\n")
                   .replace(/\r/g, "\n")
                   .split(/\n{2,}/)
@@ -120,50 +95,77 @@ export function ConceptNoteOverview({
                   .map((para: string, idx: number) => (
                     <p
                       key={idx}
-                      className="leading-relaxed text-sm text-slate-700 dark:text-slate-300 w-full break-words text-justify sm:text-left"
+                      className="leading-relaxed text-sm text-foreground/90 text-justify sm:text-left break-words"
                     >
                       {para}
                     </p>
-                  ))
-              )
-            ) : (
-              <p className="text-muted-foreground text-xs italic">
-                No summary provided.
-              </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-sm border-primary/10">
-        <CardHeader className="border-b bg-muted/30 pb-4">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Tag className="h-4 w-4 text-primary" /> Strategic Objectives
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-5">
-          {strategicObjectives.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {strategicObjectives.map((objective: any) => (
-                <Badge
-                  key={String(objective.id ?? objective.name)}
-                  variant="secondary"
-                >
-                  {objective.name ?? objective.title ?? String(objective.id)}
-                </Badge>
-              ))}
-            </div>
+                  ))}
+              </div>
+            )
           ) : (
-            <p className="text-sm text-muted-foreground">
-              No strategic objectives linked.
+            <p className="text-muted-foreground text-xs italic">
+              No executive summary provided for this concept note.
             </p>
           )}
         </CardContent>
       </Card>
 
+      {/* Strategic Objectives (Full Width & Responsive) */}
+      <Card className="shadow-xs border-border/60 overflow-hidden">
+        <CardHeader className="border-b bg-muted/30 py-3.5 px-6 flex flex-row items-center justify-between gap-4">
+          <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
+            <Tag className="h-4 w-4 text-primary" />
+            Strategic Objectives
+          </CardTitle>
+          {strategicObjectives.length > 0 && (
+            <Badge variant="outline" className="text-[11px] font-semibold px-2.5 py-0.5 bg-background border-border/60">
+              {strategicObjectives.length} {strategicObjectives.length === 1 ? "Objective" : "Objectives"}
+            </Badge>
+          )}
+        </CardHeader>
+        <CardContent className="p-5 sm:p-6">
+          {strategicObjectives.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {strategicObjectives.map((objective: any, idx: number) => {
+                const title =
+                  objective.name ??
+                  objective.title ??
+                  objective.description ??
+                  String(objective.id ?? `Objective ${idx + 1}`);
 
-
-
+                return (
+                  <div
+                    key={String(objective.id ?? idx)}
+                    className="flex items-start gap-3 p-3.5 rounded-xl border border-border/50 bg-card hover:bg-muted/30 transition-colors shadow-2xs"
+                  >
+                    <div className="h-6 w-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-foreground leading-snug break-words">
+                        {title}
+                      </p>
+                      {objective.code && (
+                        <span className="text-[10px] font-mono text-muted-foreground mt-1 block">
+                          Code: {objective.code}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-8 text-center border border-dashed rounded-xl bg-muted/10">
+              <Tag className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-foreground">No Strategic Objectives Linked</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 max-w-xs mx-auto">
+                No strategic objectives were linked to this concept note during creation.
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -12,7 +12,11 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
+  Copy,
+  Check,
+  ClipboardCheck,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,24 +27,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyReviews } from "@/lib/queries/concept-notes";
 import type { ConceptNoteItem } from "@/lib/queries/concept-notes";
-import { cn } from "@/lib/utils";
-
-const PSR_DECIDED_STATUSES = [
-  "policy_draft_ready",
-  "revision_required",
-  "not_accepted",
-];
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Empty,
@@ -51,6 +49,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+
+const PSR_DECIDED_STATUSES = [
+  "policy_draft_ready",
+  "revision_required",
+  "not_accepted",
+];
 
 type ReviewQueueFilter = "all" | "under_review" | "resubmitted" | "approved";
 
@@ -99,6 +104,63 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   policy_draft_ready: { label: "Policy Draft Ready", className: "bg-teal-100 text-teal-700 border-teal-200" },
 };
 
+function StatusBadge({ status }: { status: string }) {
+  const cfg = STATUS_CONFIG[status] ?? {
+    label: status,
+    className: "bg-muted text-muted-foreground border-border",
+  };
+  return (
+    <Badge
+      variant="outline"
+      className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 ${cfg.className}`}
+    >
+      {cfg.label}
+    </Badge>
+  );
+}
+
+// ── Helper: Copiable Version Badge ─────────────────────────────────────────────
+function CopiableVersionCell({ version }: { version?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displayVersion = version || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!version) return;
+    navigator.clipboard.writeText(version);
+    setCopied(true);
+    toast.success(`Copied "${version}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!version}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[11px] font-bold text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
+          >
+            <span>{displayVersion}</span>
+            {version && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {version ? "Click to copy version" : "No version assigned"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 const columns: ColumnDef<ConceptNoteItem>[] = [
   {
     id: "title",
@@ -109,109 +171,56 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
         onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         className="h-8 font-semibold hover:bg-transparent"
       >
-        Title
-        <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
+        Title <ArrowUpDown className="ml-2 h-4 w-4 text-muted-foreground" />
       </Button>
     ),
     cell: ({ row }) => {
       const note = row.original;
       return (
-        <div className="flex flex-col gap-1 py-2 min-w-[100px]">
+        <div className="py-2 min-w-[150px]">
           <Link
             href={`/policies/concept-notes/review-concept-note/${note.id}`}
-            className="font-bold text-[15px] leading-tight text-foreground hover:text-primary transition-colors line-clamp-1"
+            className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
             onClick={(e) => e.stopPropagation()}
           >
             {note.title}
           </Link>
-          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 max-w-sm">
-            {note.executiveSummary || "No summary provided."}
-          </p>
         </div>
       );
     },
   },
   {
-    id: "doc_type",
-    accessorFn: (row) => row.docType?.name ?? "",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent"
-      >
-        Type
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
-      </Button>
+    id: "docType",
+    accessorKey: "docType",
+    header: () => <span className="font-semibold text-sm">Type</span>,
+    cell: ({ row }) => (
+      <span className="text-[13px] font-medium text-foreground">
+        {row.original.docType?.name ?? "—"}
+      </span>
     ),
-    cell: ({ row }) => {
-      const docType = row.original.docType;
-      return (
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground shadow-sm ring-1 ring-border/50">
-            <FileText className="h-4 w-4" />
-          </div>
-          <span className="text-[13px] font-medium text-foreground">
-            {docType?.name || "Concept Note"}
-          </span>
-        </div>
-      );
-    },
-    filterFn: (row, _id, value) => {
-      if (!value) return true;
-      return (row.original.docType?.name ?? "") === value;
-    },
   },
   {
     id: "organization",
-    accessorKey: "organization.name",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent"
-      >
-        Organization
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
-      </Button>
+    accessorKey: "organization",
+    header: () => <span className="font-semibold text-sm">Organization</span>,
+    cell: ({ row }) => (
+      <span className="text-[13px] font-medium text-foreground">
+        {row.original.organization?.name ?? "—"}
+      </span>
     ),
-    cell: ({ row }) => {
-      const organization = row.original.organization;
-      return (
-        <div className="flex items-center">
-          <span className="text-[13px] font-medium text-foreground">
-            {organization?.name || "—"}
-          </span>
-        </div>
-      );
-    },
   },
   {
     id: "unit",
-    accessorKey: "unit.name",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent"
-      >
-        Unit
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
-      </Button>
+    accessorKey: "unit",
+    header: () => <span className="font-semibold text-sm">Unit</span>,
+    cell: ({ row }) => (
+      <span className="text-[13px] font-medium text-foreground">
+        {row.original.unit?.name ?? "—"}
+      </span>
     ),
-    cell: ({ row }) => {
-      const unit = row.original.unit;
-      return (
-        <div className="flex items-center">
-          <span className="text-[13px] font-medium text-foreground">
-            {unit?.name || "—"}
-          </span>
-        </div>
-      );
-    },
   },
   {
-    id: "status",
+    id: "currentStatus",
     accessorKey: "currentStatus",
     header: ({ column }) => (
       <Button
@@ -219,59 +228,21 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
         onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         className="h-8 font-semibold hover:bg-transparent"
       >
-        Status
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
+        Status <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
       </Button>
     ),
-    cell: ({ row }) => {
-      const status = row.original.currentStatus;
-      const cfg = STATUS_CONFIG[status || ""] ?? {
-        label: status,
-        className: "bg-muted text-muted-foreground border-border",
-      };
-      return (
-        <div className="flex items-center">
-          <Badge
-            variant="outline"
-            className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 ${cfg.className}`}
-          >
-            {cfg.label}
-          </Badge>
-        </div>
-      );
-    },
-    filterFn: (row, _id, value) => {
-      if (!value) return true;
-      return row.original.currentStatus === value;
-    },
+    cell: ({ row }) => <StatusBadge status={row.original.currentStatus} />,
   },
   {
-    id: "version",
+    id: "versionNumber",
     accessorKey: "versionNumber",
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-8 font-semibold hover:bg-transparent"
-      >
-        Version
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
-      </Button>
+    header: () => <span className="font-semibold text-sm">Version</span>,
+    cell: ({ row }) => (
+      <CopiableVersionCell version={row.original.versionNumber} />
     ),
-    cell: ({ row }) => {
-      const version = row.original.versionNumber;
-      return (
-        <Badge
-          variant="outline"
-          className="font-mono text-[10px] bg-muted/50 border-muted-foreground/20"
-        >
-          {version || "v1.0.0"}
-        </Badge>
-      );
-    },
   },
   {
-    id: "created_at",
+    id: "submissionDate",
     accessorKey: "submissionDate",
     header: ({ column }) => (
       <Button
@@ -279,8 +250,7 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
         onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         className="h-8 font-semibold hover:bg-transparent"
       >
-        Created
-        <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
+        Submitted <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
       </Button>
     ),
     cell: ({ row }) => {
@@ -312,7 +282,7 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full"
+                className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full cursor-pointer"
               >
                 <span className="sr-only">Open menu</span>
                 <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
@@ -331,16 +301,17 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
                   href={`/policies/concept-notes/review-concept-note/${note.id}`}
                   className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
                 >
-                  View details
+                  View Details
                 </Link>
               </DropdownMenuItem>
               {!PSR_DECIDED_STATUSES.includes(note.currentStatus || "") && (
                 <DropdownMenuItem asChild>
                   <Link
                     href={`/policies/concept-notes/review-concept-note/${note.id}/review`}
-                    className="cursor-pointer flex items-center px-2 py-2 text-sm font-medium rounded-md focus:bg-primary/10 focus:text-primary"
+                    className="cursor-pointer flex items-center px-2 py-2 text-sm font-semibold rounded-md focus:bg-primary/10 focus:text-primary"
                   >
-                    Review
+                    <ClipboardCheck className="h-4 w-4 mr-2" />
+                    Review Document
                   </Link>
                 </DropdownMenuItem>
               )}
@@ -367,7 +338,7 @@ export default function ConceptNotesPage() {
 
   const [queueFilter, setQueueFilter] = useState<ReviewQueueFilter>(initialQueue);
 
-  const { data, isLoading, isFetching } = useMyReviews(
+  const { data, isLoading, isFetching, refetch } = useMyReviews(
     {
       ...(queueFilter !== "all" ? { queue: queueFilter } : {}),
     },
@@ -389,8 +360,8 @@ export default function ConceptNotesPage() {
     const rawResubmitted = notes.filter((n) => (n.currentStatus || n.status || "") === "resubmitted").length;
     const rawApproved = notes.filter((n) =>
       ["accepted", "partially_accepted", "policy_draft_ready", "approved", "completed", "not_accepted", "rejected"].includes(
-        (n.currentStatus || n.status || "").toLowerCase()
-      )
+        (n.currentStatus || n.status || "").toLowerCase(),
+      ),
     ).length;
 
     const current = {
@@ -413,8 +384,8 @@ export default function ConceptNotesPage() {
       const rawResubmitted = notes.filter((n) => (n.currentStatus || n.status || "") === "resubmitted").length;
       const rawApproved = notes.filter((n) =>
         ["accepted", "partially_accepted", "policy_draft_ready", "approved", "completed", "not_accepted", "rejected"].includes(
-          (n.currentStatus || n.status || "").toLowerCase()
-        )
+          (n.currentStatus || n.status || "").toLowerCase(),
+        ),
       ).length;
 
       setCachedStats({
@@ -489,6 +460,22 @@ export default function ConceptNotesPage() {
     <PageContainer
       title="My Reviews"
       description="Access and evaluate policy concept notes assigned to you for technical review."
+      actions={
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="gap-2"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </Button>
+        </div>
+      }
     >
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {statCards.map(
@@ -595,21 +582,7 @@ export default function ConceptNotesPage() {
               queueFilter === "all"
                 ? [
                     {
-                      key: "doc_type",
-                      label: "Type",
-                      options: Array.from(
-                        new Set(
-                          notes
-                            .map((n) => n.docType?.name)
-                            .filter(Boolean),
-                        ),
-                      ).map((name) => ({
-                        value: name as string,
-                        label: name as string,
-                      })),
-                    },
-                    {
-                      key: "status",
+                      key: "currentStatus",
                       label: "Status",
                       options: Object.entries(STATUS_CONFIG).map(
                         ([value, { label }]) => ({
@@ -619,22 +592,7 @@ export default function ConceptNotesPage() {
                       ),
                     },
                   ]
-                : [
-                    {
-                      key: "doc_type",
-                      label: "Type",
-                      options: Array.from(
-                        new Set(
-                          notes
-                            .map((n) => n.docType?.name)
-                            .filter(Boolean),
-                        ),
-                      ).map((name) => ({
-                        value: name as string,
-                        label: name as string,
-                      })),
-                    },
-                  ]
+                : []
             }
           />
         ) : (

@@ -65,6 +65,19 @@ export interface ConceptNoteItem {
     | "resubmitted"
     | "policy_draft_ready";
   expertReviewer: number | null;
+  assignedReviewers?: Array<{
+    id: number;
+    fullName: string;
+    email: string;
+    role?: string;
+    photoUrl?: string | null;
+    status?: string;
+    isCompleted?: boolean;
+    recommendation?: string;
+    decisionMadeAt?: string | null;
+  }>;
+  assignedReviewersCount?: number;
+  reviewsCompletedCount?: number;
 }
 
 export interface ConceptNotesParams {

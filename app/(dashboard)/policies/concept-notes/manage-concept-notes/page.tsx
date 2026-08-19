@@ -14,7 +14,12 @@ import {
   RefreshCw,
   Inbox,
   Clock,
+  Copy,
+  Check,
+  Mail,
+  User,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,16 +30,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -168,6 +171,267 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+// ── Helper: Copiable Version Badge ─────────────────────────────────────────────
+function CopiableVersionCell({ version }: { version?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displayVersion = version || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!version) return;
+    navigator.clipboard.writeText(version);
+    setCopied(true);
+    toast.success(`Copied "${version}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!version}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[11px] font-bold text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
+          >
+            <span>{displayVersion}</span>
+            {version && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500 shrink-0" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {version ? "Click to copy version" : "No version assigned"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+// ── Helper: Assigned Reviewers Avatars Stack ────────────────────────────────────
+function ReviewersCell({ note }: { note: ConceptNoteItem }) {
+  const list = note.assignedReviewers || [];
+  const count = note.assignedReviewersCount ?? list.length;
+  const displayReviewers = list.slice(0, 3);
+
+  const getInitials = (name?: string) => {
+    if (!name) return "R";
+    const parts = name.trim().split(" ");
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase();
+  };
+
+  const avatarStyles = [
+    "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+    "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+  ];
+
+  if (count === 0 && list.length === 0) {
+    return (
+      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+        0 reviewers
+      </Badge>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex -space-x-2 overflow-hidden py-1">
+        {displayReviewers.map((rev, idx) => {
+          const revName = rev.fullName || `Reviewer ${idx + 1}`;
+          const initials = getInitials(revName);
+          const resolvedAvatar = resolveFileUrl(rev.photoUrl) || undefined;
+          const colorStyle = avatarStyles[idx % avatarStyles.length];
+
+          return (
+            <TooltipProvider key={rev.id || idx}>
+              <Tooltip delayDuration={150}>
+                <TooltipTrigger asChild>
+                  <Avatar className="h-7 w-7 border-2 border-background ring-1 ring-border shrink-0 shadow-xs cursor-pointer hover:z-10 transition-transform hover:scale-110">
+                    {resolvedAvatar ? (
+                      <AvatarImage src={resolvedAvatar} alt={revName} />
+                    ) : null}
+                    <AvatarFallback
+                      className={cn(
+                        "text-[10px] font-bold flex items-center justify-center size-full",
+                        colorStyle,
+                      )}
+                    >
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="top"
+                  className="p-3.5 max-w-[270px] z-50 bg-popover text-popover-foreground border border-border shadow-xl rounded-xl"
+                >
+                  <div className="flex items-start gap-3">
+                    <Avatar className="h-10 w-10 shrink-0 border-2 border-border/60 shadow-sm">
+                      {resolvedAvatar ? (
+                        <AvatarImage src={resolvedAvatar} alt={revName} />
+                      ) : null}
+                      <AvatarFallback
+                        className={cn(
+                          "text-xs font-bold flex items-center justify-center size-full",
+                          colorStyle,
+                        )}
+                      >
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <p className="font-bold text-xs text-foreground truncate">
+                        {revName}
+                      </p>
+                      <Badge
+                        variant="secondary"
+                        className="text-[10px] py-0.5 px-2 font-medium bg-primary/10 text-primary border-0 block w-fit truncate"
+                      >
+                        {rev.role || "Expert Reviewer"}
+                      </Badge>
+                      {rev.email && (
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-1 truncate">
+                          <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" />
+                          <span className="truncate">{rev.email}</span>
+                        </p>
+                      )}
+                      {rev.status && (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[10px] capitalize font-bold px-2 py-0.5 mt-1 border block w-fit",
+                            rev.isCompleted
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300",
+                          )}
+                        >
+                          {rev.status.replace(/_/g, " ")}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          );
+        })}
+      </div>
+      <Badge
+        variant="secondary"
+        className="text-[11px] font-medium px-2 py-0.5 whitespace-nowrap"
+      >
+        {count} {count === 1 ? "reviewer" : "reviewers"}
+      </Badge>
+    </div>
+  );
+}
+
+// ── Helper: Review Progress Cell ───────────────────────────────────────────────
+function ReviewProgressCell({ note }: { note: ConceptNoteItem }) {
+  const assigned = note.assignedReviewersCount ?? (note.assignedReviewers?.length || 0);
+  const completed = note.reviewsCompletedCount ?? 
+    (note.assignedReviewers?.filter((r) => r.isCompleted).length || 0);
+  const pct = assigned > 0 ? Math.round((completed / assigned) * 100) : 0;
+  const list = note.assignedReviewers || [];
+
+  const progressContent = (
+    <div
+      className="space-y-1.5 min-w-[130px] cursor-pointer py-1 group/progress"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground group-hover/progress:text-foreground transition-colors">
+          {completed}/{assigned}
+        </span>
+        <span className="text-[10px] font-bold text-foreground">{pct}%</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden ring-1 ring-border/30">
+        <div
+          className={cn(
+            "h-full rounded-full transition-all duration-500",
+            pct === 100
+              ? "bg-green-500"
+              : pct > 0
+                ? "bg-amber-400"
+                : "bg-muted-foreground/30",
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-[10px] text-muted-foreground group-hover/progress:text-foreground/80 transition-colors">
+        {assigned === 0
+          ? "No reviewers"
+          : pct === 100
+            ? "All reviewed"
+            : `${completed} of ${assigned} reviewed`}
+      </p>
+    </div>
+  );
+
+  if (list.length === 0) {
+    return progressContent;
+  }
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={100}>
+        <TooltipTrigger asChild>
+          {progressContent}
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          className="p-3.5 min-w-[270px] max-w-[320px] z-50 bg-popover text-popover-foreground border border-border shadow-xl rounded-xl space-y-2.5"
+        >
+          <div className="flex items-center justify-between border-b pb-2">
+            <p className="text-xs font-bold text-foreground">Review Progress</p>
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px] font-bold",
+                pct === 100
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300",
+              )}
+            >
+              {completed}/{assigned} Completed
+            </Badge>
+          </div>
+          <div className="space-y-2 max-h-[220px] overflow-y-auto">
+            {list.map((rev, idx) => (
+              <div key={rev.id || idx} className="flex items-center justify-between text-xs gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                  <span className="truncate font-medium">{rev.fullName || `Reviewer ${idx + 1}`}</span>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[9px] capitalize shrink-0 font-semibold px-1.5 py-0",
+                    rev.isCompleted
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400",
+                  )}
+                >
+                  {rev.status ? rev.status.replace(/_/g, " ") : rev.isCompleted ? "Completed" : "Pending"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 // ── Column definitions — mapped to real API field names ────────────────────────
 const columns: ColumnDef<ConceptNoteItem>[] = [
   {
@@ -185,17 +449,14 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
     cell: ({ row }) => {
       const note = row.original;
       return (
-        <div className="flex flex-col gap-1 py-2 min-w-[130px]">
+        <div className="py-2 min-w-[150px]">
           <Link
             href={`/policies/concept-notes/manage-concept-notes/${note.id}`}
-            className="font-bold text-[15px] leading-tight text-foreground hover:text-primary transition-colors line-clamp-1"
+            className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
             onClick={(e) => e.stopPropagation()}
           >
             {note.title}
           </Link>
-          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed whitespace-pre-wrap break-words">
-            {note.executiveSummary}
-          </p>
         </div>
       );
     },
@@ -205,14 +466,9 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
     accessorKey: "docType",
     header: () => <span className="font-semibold text-sm">Type</span>,
     cell: ({ row }) => (
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/60 shadow-sm ring-1 ring-border/50">
-          <FileText className="h-4 w-4 text-muted-foreground" />
-        </div>
-        <span className="text-[13px] font-medium text-foreground">
-          {row.original.docType?.name ?? "—"}
-        </span>
-      </div>
+      <span className="text-[13px] font-medium text-foreground">
+        {row.original.docType?.name ?? "—"}
+      </span>
     ),
   },
   {
@@ -254,13 +510,18 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
     accessorKey: "versionNumber",
     header: () => <span className="font-semibold text-sm">Version</span>,
     cell: ({ row }) => (
-      <Badge
-        variant="outline"
-        className="font-mono text-[10px] bg-muted/50 border-muted-foreground/20"
-      >
-        {row.original.versionNumber ?? "—"}
-      </Badge>
+      <CopiableVersionCell version={row.original.versionNumber} />
     ),
+  },
+  {
+    id: "assignedReviewers",
+    header: () => <span className="font-semibold text-sm">Assigned Reviewers</span>,
+    cell: ({ row }) => <ReviewersCell note={row.original} />,
+  },
+  {
+    id: "reviewProgress",
+    header: () => <span className="font-semibold text-sm">Review Progress</span>,
+    cell: ({ row }) => <ReviewProgressCell note={row.original} />,
   },
   {
     id: "submittedBy",
@@ -334,7 +595,7 @@ const columns: ColumnDef<ConceptNoteItem>[] = [
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full"
+                className="h-8 w-8 p-0 hover:bg-muted/80 rounded-full cursor-pointer"
               >
                 <span className="sr-only">Open menu</span>
                 <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
@@ -397,7 +658,6 @@ function BackendErrorMessage({
 }) {
   if (!errorPayload) return null;
 
-  // Try several shapes: raw envelope, axios error with response.data, or plain message
   const envelope =
     errorPayload?.response?.data ??
     (errorPayload?.data && typeof errorPayload?.data === "object"

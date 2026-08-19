@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { FileText, ClipboardCheck, Clock, GitBranch } from "lucide-react";
+import { FileText, ClipboardCheck, Clock, GitBranch, Paperclip } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 
@@ -59,34 +59,49 @@ export function ConceptNoteTabs({
 
   return (
     <Tabs defaultValue="overview" className="w-full">
-      <TabsList className="h-10 w-full justify-start border-b bg-transparent rounded-none p-0 gap-0">
-        {[
-          { value: "overview", label: "Overview", icon: FileText },
-          { value: "document", label: "Document", icon: FileText },
-          {
-            value: "feedback",
-            label: "Expert Feedback",
-            icon: ClipboardCheck,
-            badge: assignedFeedbackCount,
-          },
-          { value: "timeline", label: "Timeline", icon: Clock },
-          { value: "versions", label: "Versions", icon: GitBranch },
-        ].map((tab) => (
-          <TabsTrigger
-            key={tab.value}
-            value={tab.value}
-            className="flex items-center gap-1.5 rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:bg-transparent"
-          >
-            <tab.icon className="h-3.5 w-3.5" />
-            {tab.label}
-            {tab.badge !== undefined && tab.badge > 0 && (
-              <Badge variant="secondary" className="ml-1 text-[10px] px-1 h-4">
-                {tab.badge}
-              </Badge>
-            )}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <div className="bg-muted/60 dark:bg-muted/40 p-1.5 rounded-2xl border border-border/40 shadow-xs backdrop-blur-md overflow-x-auto scrollbar-none">
+        <TabsList className="w-full justify-start bg-transparent p-0 gap-1.5 h-auto border-none shadow-none min-w-max">
+          {[
+            { value: "overview", label: "Overview", icon: FileText },
+            {
+              value: "document",
+              label: "Document",
+              icon: Paperclip,
+              badge: documentUrl ? 1 : undefined,
+            },
+            {
+              value: "feedback",
+              label: "Expert Feedback",
+              icon: ClipboardCheck,
+              badge: assignedFeedbackCount > 0 ? assignedFeedbackCount : undefined,
+            },
+            { value: "timeline", label: "Timeline", icon: Clock },
+            {
+              value: "versions",
+              label: "Versions",
+              icon: GitBranch,
+              badge: note.versions?.length > 1 ? note.versions.length : undefined,
+            },
+          ].map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-xs rounded-xl h-10 px-4 font-semibold text-xs text-muted-foreground hover:text-foreground transition-all duration-200 border border-transparent data-[state=active]:border-border/60 gap-2 cursor-pointer"
+            >
+              <tab.icon className="h-4 w-4 shrink-0" />
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && tab.badge > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] px-1.5 py-0.5 font-bold bg-primary/10 text-primary border-none rounded-md"
+                >
+                  {tab.badge}
+                </Badge>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
@@ -94,8 +109,8 @@ export function ConceptNoteTabs({
       </TabsContent>
 
       {/* Document Tab */}
-      <TabsContent value="document" className="mt-6">
-        <ConceptNoteDocument url={documentUrl} title={note.title} />
+      <TabsContent value="document" className="mt-6 space-y-6">
+        <ConceptNoteDocument url={documentUrl} title={note.title} note={note} />
       </TabsContent>
 
       {/* Expert Feedback Tab */}
@@ -104,12 +119,12 @@ export function ConceptNoteTabs({
       </TabsContent>
 
       {/* Timeline Tab */}
-      <TabsContent value="timeline" className="mt-6">
-        <ConceptNoteTimeline note={note} />
+      <TabsContent value="timeline" className="mt-6 space-y-6">
+        <ConceptNoteTimeline note={note} isReviewMode={isReviewMode} />
       </TabsContent>
 
       {/* Versions Tab */}
-      <TabsContent value="versions" className="mt-6">
+      <TabsContent value="versions" className="mt-6 space-y-6">
         <ConceptNoteVersions note={note} />
       </TabsContent>
     </Tabs>
