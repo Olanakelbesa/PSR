@@ -4,6 +4,7 @@ import { use, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SearchDocumentFullViewer } from "@/components/features/search/SearchDocumentFullViewer";
 import { useUnifiedSearch } from "@/lib/queries/search";
+import { tokenStorage } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Loader2 } from "lucide-react";
 
@@ -18,10 +19,12 @@ export default function PublicationDetailPage({ params }: PublicationDetailPageP
   const pubId = resolvedParams.id;
   const sourceParam = searchParams.get("source") || undefined;
 
+  const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+
   const { data, isLoading } = useUnifiedSearch({
     search: "",
     source: sourceParam,
-    access_level: "public",
+    access_level: isAuth ? "all" : "public",
     mode: "hybrid",
     page_size: 100,
   });

@@ -137,7 +137,9 @@ export default function PremiumSearchPage() {
   const querySearch = searchParams.get("search") ?? "";
   const routeSelected = searchParams.get("selected") ?? "";
   const routeSelectedSource = searchParams.get("selected_source") ?? "";
-  const queryAccessLevel = (searchParams.get("access_level") ?? "public") as "all" | "public" | "restricted";
+  const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+  const rawAccess = searchParams.get("access_level");
+  const queryAccessLevel = (rawAccess ?? (isAuth ? "all" : "public")) as "all" | "public" | "restricted";
   const querySource = (searchParams.get("source") ?? "all") as "all" | "policy_repository" | "research_output";
   const queryMode = (searchParams.get("mode") ?? "hybrid") as "hybrid" | "keyword" | "semantic" | "fuzzy";
   const querySort = (searchParams.get("sort") ?? "relevance") as "relevance" | "date_desc" | "date_asc";
@@ -275,12 +277,15 @@ export default function PremiumSearchPage() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    updateUrlParams({ search: searchInput.trim() });
+    updateUrlParams({
+      search: searchInput.trim(),
+      access_level: isAuth ? "all" : "public",
+    });
   };
 
   const clearAllFilters = () => {
     setSearchInput("");
-    router.push("/search?mode=hybrid&source=all&sort=relevance&access_level=public");
+    router.push("/search?mode=hybrid&source=all&sort=relevance");
   };
 
   return (
@@ -437,6 +442,25 @@ export default function PremiumSearchPage() {
                           className="bg-background/70 border border-border rounded-xl h-9 text-[11px] text-foreground placeholder:text-muted-foreground focus-visible:ring-primary/20"
                         />
                       </div>
+
+                      {/* Access Level (Authenticated users only) */}
+                      {isAuth && (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                            <Lock className="w-3 h-3 text-primary" />
+                            Access Level
+                          </label>
+                          <select
+                            value={queryAccessLevel}
+                            onChange={(e) => updateUrlParams({ access_level: e.target.value })}
+                            className="w-full bg-background/70 border border-border rounded-xl h-9 text-[11px] font-semibold text-foreground focus:outline-none focus:border-primary/50 px-3"
+                          >
+                            <option value="all">All (Public & Restricted)</option>
+                            <option value="public">Public Only</option>
+                            <option value="restricted">Restricted Only</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     <div className="pt-4 mt-4 border-t border-border flex items-center justify-between gap-4">
@@ -559,6 +583,25 @@ export default function PremiumSearchPage() {
                                   </Badge>
                                 );
                               })()}
+
+                              {/* Access Level Badge */}
+                              {item.access_level === "restricted" ? (
+                                <Badge
+                                  variant="outline"
+                                  className="rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30 gap-1"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Restricted
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1"
+                                >
+                                  <Globe className="w-2.5 h-2.5" />
+                                  Public
+                                </Badge>
+                              )}
                               <span className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1 font-mono">
                                 <Calendar className="w-3.5 h-3.5 text-primary/70" />
                                 {formatDate(item.date)}

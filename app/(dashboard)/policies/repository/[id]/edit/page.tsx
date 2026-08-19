@@ -488,94 +488,187 @@ export default function EditRepositoryEntryPage() {
 
           <Card className="shadow-sm border-primary/10">
             <CardHeader className="border-b bg-muted/30 pb-4">
-              <CardTitle className="text-base">
-                Access Level <span className="text-destructive text-sm">*</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-5 grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  value: "public",
-                  label: "Public",
-                  icon: Globe,
-                  description: "Visible to all users and the general public",
-                  className: "border-green-200 bg-green-50/50 hover:bg-green-50",
-                },
-                {
-                  value: "restricted",
-                  label: "Restricted",
-                  icon: Lock,
-                  description: "Visible to authorized administrators only",
-                  className: "border-red-200 bg-red-50/50 hover:bg-red-50",
-                },
-              ].map((opt) => {
-                const Icon = opt.icon;
-                const selected = form.accessLevel === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => set("accessLevel", opt.value)}
-                    className={cn(
-                      "flex flex-col items-start gap-2 rounded-lg border-2 p-4 text-left transition-all",
-                      opt.className,
-                      selected
-                        ? "border-primary ring-2 ring-primary/20"
-                        : "border-border",
-                    )}
-                  >
-                    <div className="flex items-center gap-2 w-full">
-                      <Icon className="h-4 w-4" />
-                      <span className="text-sm font-semibold">{opt.label}</span>
-                      {selected && (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-primary ml-auto" />
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {opt.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-sm border-primary/10">
-            <CardContent className="pt-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold">Publish now</p>
-                <p className="text-xs text-muted-foreground">
-                  Published policies appear as live registry entries
-                </p>
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-primary" />
+                <CardTitle className="text-base">
+                  Access Level & Visibility <span className="text-destructive text-sm">*</span>
+                </CardTitle>
               </div>
-              <Switch
-                checked={form.publishNow}
-                onCheckedChange={(checked) => set("publishNow", checked)}
-              />
+              <CardDescription>
+                Controls who is authorized to discover, view, and download this policy document across public and internal portals.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-5 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    value: "public",
+                    label: "Public",
+                    tag: "Open Access",
+                    icon: Globe,
+                    description:
+                      "Indexed on the public search engine and publications portal. Anyone can discover, view, and download without signing in.",
+                    className:
+                      "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50/70 dark:border-emerald-900/40 dark:bg-emerald-950/20",
+                    selectedClassName:
+                      "border-emerald-600 ring-2 ring-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40",
+                  },
+                  {
+                    value: "restricted",
+                    label: "Restricted",
+                    tag: "Internal Staff Only",
+                    icon: Lock,
+                    description:
+                      "Hidden from public search and anonymous visitors. Only authenticated institutional staff and directors can access and download.",
+                    className:
+                      "border-red-200 bg-red-50/40 hover:bg-red-50/70 dark:border-red-900/40 dark:bg-red-950/20",
+                    selectedClassName:
+                      "border-red-600 ring-2 ring-red-500/20 bg-red-50 dark:bg-red-950/40",
+                  },
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const selected = form.accessLevel === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => set("accessLevel", opt.value)}
+                      className={cn(
+                        "flex flex-col items-start gap-2.5 rounded-xl border-2 p-4 text-left transition-all cursor-pointer shadow-2xs",
+                        opt.className,
+                        selected ? opt.selectedClassName : "border-border/60 opacity-80 hover:opacity-100",
+                      )}
+                    >
+                      <div className="flex items-center gap-2 w-full">
+                        <div
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-lg",
+                            opt.value === "public"
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300"
+                              : "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300",
+                          )}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-bold text-foreground">
+                              {opt.label}
+                            </span>
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase">
+                              ({opt.tag})
+                            </span>
+                          </div>
+                        </div>
+                        {selected && (
+                          <CheckCircle2
+                            className={cn(
+                              "h-4 w-4 shrink-0",
+                              opt.value === "public" ? "text-emerald-600" : "text-red-600",
+                            )}
+                          />
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {form.accessLevel === "restricted" && (
+                <div className="flex items-start gap-2.5 p-3 rounded-xl border border-red-200/80 bg-red-50/50 dark:border-red-900/50 dark:bg-red-950/20 text-xs text-red-800 dark:text-red-300">
+                  <Lock className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong>Restricted Policy Notice:</strong> This policy will be excluded from the public search engine (<code className="font-mono text-[11px] bg-red-100 dark:bg-red-900/40 px-1 py-0.5 rounded">/search</code>) and cannot be downloaded by unauthenticated users. Authenticated institutional staff can still view it in internal directories.
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-5 xl:h-fit">
-          <Card className="shadow-sm border-primary/20">
-            <CardHeader className="pb-3 border-b">
-              <CardTitle className="text-sm font-semibold uppercase tracking-wider text-primary">
-                Edit Readiness
-              </CardTitle>
+          {/* Prominent Publication Card */}
+          <Card
+            className={cn(
+              "shadow-sm transition-all border-2 overflow-hidden",
+              form.publishNow
+                ? "border-emerald-500/40 bg-gradient-to-b from-emerald-50/60 via-card to-card dark:from-emerald-950/30"
+                : "border-amber-500/40 bg-gradient-to-b from-amber-50/60 via-card to-card dark:from-amber-950/30",
+            )}
+          >
+            <CardHeader className="pb-3 border-b bg-muted/20">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Publication Status
+                </CardTitle>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] font-black uppercase tracking-wider gap-1.5 px-2.5 py-1 rounded-full shadow-2xs",
+                    form.publishNow
+                      ? "border-emerald-400 bg-emerald-500/15 text-emerald-800 dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-200"
+                      : "border-amber-400 bg-amber-500/15 text-amber-800 dark:border-amber-600 dark:bg-amber-950/60 dark:text-amber-200",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full animate-pulse",
+                      form.publishNow ? "bg-emerald-600" : "bg-amber-600",
+                    )}
+                  />
+                  {form.publishNow ? "Live in Registry" : "Unpublished Draft"}
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="pt-4 space-y-3">
-              <div className="space-y-2">
+
+            <CardContent className="pt-4 space-y-4">
+              {/* Standout Interactive Toggle Box */}
+              <div
+                onClick={() => set("publishNow", !form.publishNow)}
+                className={cn(
+                  "flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all shadow-2xs select-none",
+                  form.publishNow
+                    ? "border-emerald-400/80 bg-emerald-50/90 hover:bg-emerald-100/70 dark:border-emerald-700 dark:bg-emerald-950/50"
+                    : "border-amber-400/80 bg-amber-50/90 hover:bg-amber-100/70 dark:border-amber-700 dark:bg-amber-950/50",
+                )}
+              >
+                <div className="space-y-1 min-w-0 pr-2">
+                  <div className="flex items-center gap-1.5">
+                    <Label className="text-xs font-black text-foreground cursor-pointer uppercase tracking-tight">
+                      Publish in Registry
+                    </Label>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-tight">
+                    {form.publishNow
+                      ? "Policy is published & accessible in repository search."
+                      : "Policy is hidden from live search & public lists."}
+                  </p>
+                </div>
+                <Switch
+                  checked={form.publishNow}
+                  onCheckedChange={(checked) => set("publishNow", checked)}
+                  className="data-[state=checked]:bg-emerald-600 shrink-0 cursor-pointer scale-110"
+                />
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-border/40">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Readiness Checklist
+                </p>
                 {READINESS.map((item) => (
                   <div key={item.key} className="flex items-center gap-2 text-xs">
                     {readinessMap[item.key] ? (
-                      <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
                     ) : (
-                      <div className="h-4 w-4 rounded-full border-2 border-muted-foreground/30 shrink-0" />
+                      <div className="h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/30 shrink-0" />
                     )}
                     <span
                       className={
                         readinessMap[item.key]
-                          ? "text-foreground"
+                          ? "text-foreground font-medium"
                           : "text-muted-foreground"
                       }
                     >
@@ -586,7 +679,7 @@ export default function EditRepositoryEntryPage() {
               </div>
 
               <Button
-                className="w-full mt-2 bg-primary hover:bg-primary/90"
+                className="w-full mt-2 bg-primary hover:bg-primary/90 h-10 font-bold rounded-xl shadow-sm text-xs uppercase tracking-wider"
                 onClick={handleSubmit}
                 disabled={isSubmitting || !isReady}
               >

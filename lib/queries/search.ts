@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import api from "@/lib/axios";
+import api, { tokenStorage } from "@/lib/axios";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export interface SearchResultItem {
@@ -67,7 +67,9 @@ export function useUnifiedSearch(filters: SearchFilters = {}) {
       if (filters.page) params.append("page", String(filters.page));
       if (filters.page_size) params.append("page_size", String(filters.page_size));
       if (filters.sort) params.append("sort", filters.sort);
-      if (filters.access_level) params.append("access_level", filters.access_level);
+      const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+      const effectiveAccessLevel = filters.access_level || (isAuth ? "all" : "public");
+      params.append("access_level", effectiveAccessLevel);
       if (filters.explain !== undefined) params.append("explain", String(filters.explain));
       if (filters.year) params.append("year", String(filters.year));
       if (filters.organization) params.append("organization", filters.organization);
@@ -99,7 +101,8 @@ export function useSearchSuggestions(search: string, source: string = "all") {
       const params = new URLSearchParams();
       params.append("search", search);
       params.append("source", source);
-      params.append("access_level", "public");
+      const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+      params.append("access_level", isAuth ? "all" : "public");
       params.append("mode", "hybrid");
       params.append("page", "1");
       params.append("page_size", "10");

@@ -147,10 +147,13 @@ export default function PublicPublicationsPage() {
     setActiveTab(resolveTabFromParams(routeType, routeSource));
   }, [routeType, routeSource]);
 
+  const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+  const [accessFilter, setAccessFilter] = useState<"all" | "public" | "restricted">("all");
+
   const { data, isLoading, isError } = useUnifiedSearch({
     search: routeSearch,
     source: activeTab,
-    access_level: "public",
+    access_level: isAuth ? accessFilter : "public",
     mode: "hybrid",
     sort: sortBy === "newest" ? "date_desc" : "date_asc",
     page_size: PAGE_SIZE,
@@ -382,12 +385,35 @@ export default function PublicPublicationsPage() {
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                {isAuth && (
+                  <div className="flex items-center p-1 bg-muted/70 rounded-2xl border border-border/80 gap-1 shrink-0">
+                    {[
+                      { value: "all", label: "All Access" },
+                      { value: "public", label: "Public" },
+                      { value: "restricted", label: "🔒 Restricted" },
+                    ].map((lvl) => (
+                      <button
+                        key={lvl.value}
+                        type="button"
+                        onClick={() => setAccessFilter(lvl.value as any)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                          accessFilter === lvl.value
+                            ? "bg-background text-foreground shadow-2xs border border-border/60"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {lvl.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setSortBy(sortBy === "newest" ? "oldest" : "newest")}
-                  className="h-11 rounded-2xl gap-2 font-semibold text-xs border-border/80"
+                  className="h-11 rounded-2xl gap-2 font-semibold text-xs border-border/80 shrink-0"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
                   <span>Sort: {sortBy === "newest" ? "Newest First" : "Oldest First"}</span>

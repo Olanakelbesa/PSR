@@ -215,7 +215,7 @@ export default function LandingPage() {
 
         // Fallback to full search endpoint
         const params = new URLSearchParams({
-          access_level: "public",
+          access_level: token ? "all" : "public",
           explain: "false",
           mode: "hybrid",
           page: "1",
@@ -272,7 +272,7 @@ export default function LandingPage() {
     setShowSuggestions(false);
 
     router.push(
-      `/search?search=${encodeURIComponent(trimmed)}&access_level=public&mode=hybrid&sort=relevance&source=all`,
+      `/search?search=${encodeURIComponent(trimmed)}&mode=hybrid&sort=relevance&source=all`,
     );
   };
 
@@ -488,7 +488,7 @@ export default function LandingPage() {
                             onClick={() => {
                               setShowSuggestions(false);
                               router.push(
-                                `/search?search=${encodeURIComponent(item.title.trim())}&access_level=public&mode=hybrid&sort=relevance&source=all`,
+                                `/search?search=${encodeURIComponent(item.title.trim())}&mode=hybrid&sort=relevance&source=all`,
                               );
                             }}
                             onKeyDown={(ev) => {
@@ -496,7 +496,7 @@ export default function LandingPage() {
                                 ev.preventDefault();
                                 setShowSuggestions(false);
                                 router.push(
-                                  `/search?search=${encodeURIComponent(item.title.trim())}&access_level=public&mode=hybrid&sort=relevance&source=all`,
+                                  `/search?search=${encodeURIComponent(item.title.trim())}&mode=hybrid&sort=relevance&source=all`,
                                 );
                               }
                             }}

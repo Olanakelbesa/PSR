@@ -264,12 +264,36 @@ export function mapPolicyRepositoryDetail(
     sourceDraft: registryMetadata?.sourceDraft ?? registryMetadata?.source_draft ?? "",
     thematicAreas: thematicAreaNames,
     downloadCount: publicationStatus?.downloadCount ?? 0,
-    issueTypeId: registryMetadata?.issueType?.id ?? null,
-    issueTypeName: registryMetadata?.issueType?.name ?? null,
-    issueTypeAcronym: registryMetadata?.issueType?.acronym ?? null,
-    classificationId: registryMetadata?.classification?.id ?? null,
-    classificationName: registryMetadata?.classification?.name ?? null,
-    classificationCode: registryMetadata?.classification?.code ?? null,
+    issueTypeId:
+      registryMetadata?.issueType?.id ??
+      registryMetadata?.issue_type?.id ??
+      registryMetadata?.issueTypeId ??
+      registryMetadata?.issue_type_id ??
+      root?.issue_type_id ??
+      null,
+    issueTypeName:
+      registryMetadata?.issueType?.name ??
+      registryMetadata?.issue_type?.name ??
+      null,
+    issueTypeAcronym:
+      registryMetadata?.issueType?.acronym ??
+      registryMetadata?.issue_type?.acronym ??
+      null,
+    classificationId:
+      registryMetadata?.classification?.id ??
+      registryMetadata?.classification?.id ??
+      registryMetadata?.classificationId ??
+      registryMetadata?.classification_id ??
+      root?.classification_id ??
+      null,
+    classificationName:
+      registryMetadata?.classification?.name ??
+      registryMetadata?.classification?.name ??
+      null,
+    classificationCode:
+      registryMetadata?.classification?.code ??
+      registryMetadata?.classification?.code ??
+      null,
     versionHistory: Array.isArray(root.version_history || root.versionHistory) && (root.version_history || root.versionHistory).length > 0
       ? (root.version_history || root.versionHistory).map((vh: any) => {
           const authorName = vh.author?.name || vh.author_name || "Ministry of Health";
