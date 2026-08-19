@@ -499,6 +499,7 @@ export default function NewPolicyDraftPage() {
 
     setCreatedDraftId(draftId);
     queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
+    queryClient.invalidateQueries({ queryKey: ["concept-notes"] });
     return draftId;
   };
 

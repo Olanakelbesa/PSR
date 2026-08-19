@@ -442,7 +442,44 @@ export default function PolicyDraftsPage() {
         </div>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+        <Card
+          role="button"
+          tabIndex={0}
+          onClick={() => router.push("/policies/drafts/my-drafts/new")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              router.push("/policies/drafts/my-drafts/new");
+            }
+          }}
+          className="cursor-pointer border-emerald-200/80 bg-emerald-50/20 transition-all hover:border-emerald-400 hover:bg-emerald-50/40 hover:shadow-md dark:border-emerald-800/60 dark:bg-emerald-950/10"
+        >
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Ready to Draft
+            </CardTitle>
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/50">
+              <FilePlus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline justify-between">
+              <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                {isLoadingConcepts ? <Skeleton className="h-8 w-12" /> : draftReadyCount}
+              </div>
+              {draftReadyCount > 0 && (
+                <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded">
+                  + New
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+              Approved concept notes
+            </p>
+          </CardContent>
+        </Card>
+
         {statCards.map(
           ({ key, label, value, icon, iconBg, border, activeRing, sub }) => {
             const isActive = actionFilter === key;
@@ -488,41 +525,6 @@ export default function PolicyDraftsPage() {
           },
         )}
       </div>
-
-      {draftReadyCount > 0 && (
-        <Card
-          role="button"
-          tabIndex={0}
-          onClick={() => router.push("/policies/drafts/my-drafts/new")}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              router.push("/policies/drafts/my-drafts/new");
-            }
-          }}
-          className="mt-4 cursor-pointer border-emerald-200 bg-emerald-50/40 transition-all hover:shadow-md hover:border-emerald-300"
-        >
-          <CardContent className="flex items-center justify-between py-4 px-5">
-            <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100">
-                <FilePlus className="h-5 w-5 text-emerald-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-foreground">
-                  {draftReadyCount} concept note{draftReadyCount !== 1 ? "s" : ""} ready to draft
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Approved concept notes awaiting policy draft registration
-                </p>
-              </div>
-            </div>
-            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Register Draft
-            </Button>
-          </CardContent>
-        </Card>
-      )}
 
       {activeFilterCopy && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-muted/40 px-4 py-3">
