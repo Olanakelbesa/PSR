@@ -162,11 +162,16 @@ export interface PolicyRepositoryViewModel {
   classificationName?: string | null;
   classificationCode?: string | null;
   versionHistory: Array<{
+    id?: number | null;
     version: string;
+    versionCode?: string | null;
+    serialNumber?: string | null;
     date: string;
     author: { firstName: string; lastName: string };
     description: string;
     status: string;
+    isCurrent?: boolean;
+    isSearchable?: boolean;
     size: string;
     file: string | null;
   }>;
@@ -308,6 +313,7 @@ export function mapPolicyRepositoryDetail(
             description: vh.description || `Registered policy version (${documentType}).`,
             status: vh.status || (vh.is_current ? "current" : "archived"),
             isCurrent: vh.is_current !== undefined ? Boolean(vh.is_current) : (vh.status === "current"),
+            isSearchable: vh.is_searchable !== undefined ? Boolean(vh.is_searchable) : Boolean(vh.isSearchable),
             size: vh.size || documentType,
             file: resolveFileUrl(vh.file) || vh.file || null,
             isOfficialRecord: Boolean(vh.is_official_repository_record),
@@ -572,6 +578,56 @@ export function useRevertPolicyVersion(policyId: string | number) {
       queryClient.invalidateQueries({
         queryKey: ["policy-repository-detail", String(policyId)],
       });
+      void invalidateDashboardAnalytics(queryClient);
+    },
+  });
+}
+
+export function useTogglePolicyVersionVisibility(policyId: string | number) {
+  const queryClient = useQueryClient();
+  return useMutation<any, any, { versionId: string | number; isSearchable?: boolean }>({
+    mutationFn: async ({ versionId, isSearchable }) => {
+      const payload = isSearchable !== undefined ? { is_searchable: isSearchable } : {};
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_REPOSITORY.TOGGLE_VERSION_VISIBILITY(policyId, versionId),
+        payload,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
+      queryClient.invalidateQueries({
+        queryKey: ["policy-repository-detail", String(policyId)],
+      });
+      queryClient.invalidateQueries({ queryKey: ["unified-search"] });
+      queryClient.invalidateQueries({ queryKey: ["public-overview"] });
+      void invalidateDashboardAnalytics(queryClient);
+    },
+  });
+}
+
+export function useTogglePolicyPublishStatus(policyId: string | number) {
+  const queryClient = useQueryClient();
+  return useMutation<any, any, { publishStatus?: boolean } | void>({
+    mutationFn: async (variables) => {
+      const payload =
+        variables && variables.publishStatus !== undefined
+          ? { publish_status: variables.publishStatus }
+          : {};
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_REPOSITORY.TOGGLE_PUBLISH(policyId),
+        payload,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
+      queryClient.invalidateQueries({
+        queryKey: ["policy-repository-detail", String(policyId)],
+      });
+      queryClient.invalidateQueries({ queryKey: ["unified-search"] });
+      queryClient.invalidateQueries({ queryKey: ["publications"] });
+      queryClient.invalidateQueries({ queryKey: ["public-overview"] });
       void invalidateDashboardAnalytics(queryClient);
     },
   });

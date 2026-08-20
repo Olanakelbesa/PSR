@@ -12,10 +12,12 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   EyeOff,
   FileText,
   FolderOpen,
   Globe,
+  History,
   Layers,
   Loader2,
   Lock,
@@ -58,6 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/shared";
 import { ConceptNoteAttachmentViewer } from "@/components/policies/concept-notes/concept-note-attachment-viewer";
 import { PublishVersionDialog } from "@/components/policies/repository/publish-version-dialog";
@@ -75,13 +78,15 @@ import {
   useRecordPolicyDownload,
   useDeleteRegisteredPolicy,
   useRevertPolicyVersion,
+  useTogglePolicyVersionVisibility,
+  useTogglePolicyPublishStatus,
   type PolicyRepositoryViewModel,
 } from "@/lib/queries/policy-repository";
 import { PERMISSIONS } from "@/lib/permissions";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   getDocumentFeedbacks,
-  DocumentFeedbackItem,
+  type DocumentFeedbackItem,
 } from "@/api/services/document-feedback.service";
 
 const ACCESS_CONFIG: Record<
@@ -201,17 +206,17 @@ export default function RegisteredPolicyDetailPage() {
 
   const canDelete = Boolean(
     user?.is_superuser ||
-      user?.role === "admin" ||
-      user?.permissions?.includes(PERMISSIONS.POLICY_DELETE_REPOSITORY) ||
-      user?.permissions?.includes(PERMISSIONS.POLICY_DELETE),
+    user?.role === "admin" ||
+    user?.permissions?.includes(PERMISSIONS.POLICY_DELETE_REPOSITORY) ||
+    user?.permissions?.includes(PERMISSIONS.POLICY_DELETE),
   );
   const canPublishVersion = Boolean(
     user?.is_superuser ||
-      user?.role === "admin" ||
-      user?.permissions?.includes(PERMISSIONS.POLICY_ADD_REPOSITORY) ||
-      user?.permissions?.includes(PERMISSIONS.POLICY_PSR_DECISION) ||
-      user?.permissions?.includes("policy_repository.change_registeredpolicy") ||
-      Boolean(user),
+    user?.role === "admin" ||
+    user?.permissions?.includes(PERMISSIONS.POLICY_ADD_REPOSITORY) ||
+    user?.permissions?.includes(PERMISSIONS.POLICY_PSR_DECISION) ||
+    user?.permissions?.includes("policy_repository.change_registeredpolicy") ||
+    Boolean(user),
   );
 
   const [isDownloading, setIsDownloading] = useState(false);
@@ -220,7 +225,11 @@ export default function RegisteredPolicyDetailPage() {
   const [showPublishVersionDialog, setShowPublishVersionDialog] = useState(false);
   const [revertTargetVersion, setRevertTargetVersion] = useState<any | null>(null);
   const [selectedPreviewVersionIndex, setSelectedPreviewVersionIndex] = useState<number | null>(null);
+  const [showArchivedVersions, setShowArchivedVersions] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState("overview");
+
+  const toggleVisibilityMutation = useTogglePolicyVersionVisibility(id);
+  const togglePublishMutation = useTogglePolicyPublishStatus(id);
 
   // Reader Feedbacks State
   const [feedbacks, setFeedbacks] = useState<DocumentFeedbackItem[]>([]);
@@ -641,8 +650,8 @@ export default function RegisteredPolicyDetailPage() {
                           >
                             {formatVersionBadge(ver.version)}{" "}
                             {ver.isCurrent ||
-                            ver.status === "current" ||
-                            idx === activeVersionIndex
+                              ver.status === "current" ||
+                              idx === activeVersionIndex
                               ? "(Active Current)"
                               : "(Archived)"}
                           </SelectItem>
@@ -764,10 +773,26 @@ export default function RegisteredPolicyDetailPage() {
                     <GitBranch className="h-3.5 w-3.5 text-primary" />
                     Registered Document Version History & Changelog
                   </CardTitle>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className="text-[10px] font-semibold">
                       {policy.versionHistory?.length || 1} Total Version{policy.versionHistory?.length === 1 ? "" : "s"}
                     </Badge>
+                    {(policy.versionHistory?.length || 0) > 1 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowArchivedVersions(!showArchivedVersions)}
+                        className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs border-border/70 cursor-pointer"
+                      >
+                        {showArchivedVersions ? <EyeOff className="h-3.5 w-3.5" /> : <History className="h-3.5 w-3.5" />}
+                        <span>
+                          {showArchivedVersions
+                            ? "Hide Archived Versions"
+                            : `Show Archived Versions (${(policy.versionHistory?.length || 1) - 1})`}
+                        </span>
+                      </Button>
+                    )}
                     {canPublishVersion && (
                       <Button
                         size="sm"
@@ -783,123 +808,187 @@ export default function RegisteredPolicyDetailPage() {
                 <CardContent className="p-6">
                   {policy.versionHistory && policy.versionHistory.length > 0 ? (
                     <div className="space-y-4">
-                      {policy.versionHistory.map((ver, idx) => {
-                        const isCurrent =
-                          ver.isCurrent !== undefined
-                            ? Boolean(ver.isCurrent)
-                            : ver.status === "current" || idx === 0;
-                        const fileUrl = resolveFileUrl(ver.file);
+                      {policy.versionHistory
+                        .filter((ver, idx) => {
+                          if (showArchivedVersions) return true;
+                          const isCurrent =
+                            ver.isCurrent !== undefined
+                              ? Boolean(ver.isCurrent)
+                              : ver.status === "current" || idx === activeVersionIndex;
+                          return isCurrent;
+                        })
+                        .map((ver, idx) => {
+                          const isCurrent =
+                            ver.isCurrent !== undefined
+                              ? Boolean(ver.isCurrent)
+                              : ver.status === "current" || idx === activeVersionIndex;
+                          const fileUrl = resolveFileUrl(ver.file);
 
-                        return (
-                          <div
-                            key={idx}
-                            className={cn(
-                              "p-4 sm:p-5 rounded-2xl border transition-all text-xs space-y-3",
-                              isCurrent
-                                ? "border-primary/40 bg-primary/5 shadow-2xs"
-                                : "border-border/50 bg-card hover:border-border",
-                            )}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <Badge
-                                  className={cn(
-                                    "font-mono font-bold text-xs px-2.5 py-0.5",
-                                    isCurrent
-                                      ? "bg-primary text-white"
-                                      : "bg-muted text-muted-foreground",
-                                  )}
-                                >
-                                  {formatVersionBadge(ver.version)}
-                                </Badge>
-
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full",
-                                    isCurrent
-                                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                      : "border-slate-300 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-                                  )}
-                                >
-                                  {isCurrent ? "Active / Current" : "Archived / Superseded"}
-                                </Badge>
-
-                                {ver.serialNumber && (
-                                  <span className="font-mono text-[11px] text-muted-foreground font-semibold">
-                                    Serial: {ver.serialNumber}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px]">
-                                <Calendar className="h-3.5 w-3.5 text-muted-foreground/70" />
-                                <span>{formatDisplayDate(ver.date)}</span>
-                              </div>
-                            </div>
-
-                            <p className="text-xs sm:text-sm text-foreground leading-relaxed">
-                              {ver.description}
-                            </p>
-
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
-                              <div className="flex items-center gap-1.5">
-                                <Building2 className="h-3.5 w-3.5 text-muted-foreground/70" />
-                                <span>
-                                  Authority:{" "}
-                                  <strong className="text-foreground font-medium">
-                                    {ver.author?.firstName ? `${ver.author.firstName} ${ver.author.lastName || ""}`.trim() : "Ministry of Health"}
-                                  </strong>
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-2 flex-wrap">
-                                {!isCurrent && canPublishVersion && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs border-amber-300/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer"
-                                    onClick={() => setRevertTargetVersion(ver)}
+                          return (
+                            <div
+                              key={idx}
+                              className={cn(
+                                "p-4 sm:p-5 rounded-2xl border transition-all text-xs space-y-3",
+                                isCurrent
+                                  ? "border-primary/40 bg-primary/5 shadow-2xs"
+                                  : "border-border/50 bg-card hover:border-border",
+                              )}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <Badge
+                                    className={cn(
+                                      "font-mono font-bold text-xs px-2.5 py-0.5",
+                                      isCurrent
+                                        ? "bg-primary text-white"
+                                        : "bg-muted text-muted-foreground",
+                                    )}
                                   >
-                                    <RotateCcw className="h-3 w-3 text-amber-600" />
-                                    Restore this Version
-                                  </Button>
-                                )}
-                                {fileUrl && (
-                                  <>
+                                    {formatVersionBadge(ver.version)}
+                                  </Badge>
+
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full",
+                                      isCurrent
+                                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                        : "border-slate-300 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                                    )}
+                                  >
+                                    {isCurrent ? "Active / Current" : "Archived / Superseded"}
+                                  </Badge>
+
+                                  {ver.serialNumber && (
+                                    <span className="font-mono text-[11px] text-muted-foreground font-semibold">
+                                      Serial: {ver.serialNumber}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5 text-muted-foreground text-[11px]">
+                                  <Calendar className="h-3.5 w-3.5 text-muted-foreground/70" />
+                                  <span>{formatDisplayDate(ver.date)}</span>
+                                </div>
+                              </div>
+
+                              <p className="text-xs sm:text-sm text-foreground leading-relaxed">
+                                {ver.description}
+                              </p>
+
+                              {/* Public Search Visibility Toggle Panel for Historical Versions */}
+                              {!isCurrent && (
+                                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-border/50 bg-muted/40">
+                                  <div className="flex items-center gap-2.5">
+                                    <Globe className="h-4 w-4 text-primary shrink-0" />
+                                    <div>
+                                      <span className="text-xs font-semibold text-foreground">
+                                        Public Search & Publications Visibility
+                                      </span>
+                                      <p className="text-[11px] text-muted-foreground">
+                                        {ver.isSearchable
+                                          ? "Visible: This archived version is discoverable in public search results and publications."
+                                          : "Hidden: This archived version is hidden from public search results and publications by default."}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <Badge
+                                      variant="outline"
+                                      className={cn(
+                                        "text-[10px] font-bold uppercase",
+                                        ver.isSearchable
+                                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                          : "border-slate-300 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                      )}
+                                    >
+                                      {ver.isSearchable ? "Visible in Search" : "Hidden in Search"}
+                                    </Badge>
+                                    {canPublishVersion && ver.id && (
+                                      <Switch
+                                        checked={Boolean(ver.isSearchable)}
+                                        disabled={toggleVisibilityMutation.isPending}
+                                        onCheckedChange={(checked) => {
+                                          toggleVisibilityMutation.mutate(
+                                            { versionId: ver.id, isSearchable: checked },
+                                            {
+                                              onSuccess: () => {
+                                                toast.success(
+                                                  checked
+                                                    ? `Version ${formatVersionBadge(ver.version)} is now visible in public search results.`
+                                                    : `Version ${formatVersionBadge(ver.version)} is now hidden from public search results.`
+                                                );
+                                              },
+                                              onError: (err: any) => {
+                                                toast.error(err?.message || "Failed to update version visibility.");
+                                              },
+                                            }
+                                          );
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
+                                <div className="flex items-center gap-1.5">
+                                  <Building2 className="h-3.5 w-3.5 text-muted-foreground/70" />
+                                  <span>
+                                    Authority:{" "}
+                                    <strong className="text-foreground font-medium">
+                                      {ver.author?.firstName ? `${ver.author.firstName} ${ver.author.lastName || ""}`.trim() : "Ministry of Health"}
+                                    </strong>
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  {!isCurrent && canPublishVersion && (
                                     <Button
                                       variant="outline"
                                       size="sm"
-                                      className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs cursor-pointer"
-                                      onClick={() => {
-                                        setSelectedPreviewVersionIndex(idx);
-                                        setActiveTab("preview");
-                                        toast.info(
-                                          `Switched viewer to ${formatVersionBadge(ver.version)}`,
-                                        );
-                                      }}
+                                      className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs border-amber-300/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer"
+                                      onClick={() => setRevertTargetVersion(ver)}
                                     >
-                                      <FolderOpen className="h-3 w-3" />
-                                      Preview in Viewer
+                                      <RotateCcw className="h-3 w-3 text-amber-600" />
+                                      Restore this Version
                                     </Button>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs text-primary"
-                                      asChild
-                                    >
-                                      <a href={fileUrl} download>
-                                        <Download className="h-3 w-3" />
-                                        Download
-                                      </a>
-                                    </Button>
-                                  </>
-                                )}
+                                  )}
+                                  {fileUrl && (
+                                    <>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs cursor-pointer"
+                                        onClick={() => {
+                                          setSelectedPreviewVersionIndex(idx);
+                                          setActiveTab("preview");
+                                          toast.info(
+                                            `Switched viewer to ${formatVersionBadge(ver.version)}`,
+                                          );
+                                        }}
+                                      >
+                                        <FolderOpen className="h-3 w-3" />
+                                        Preview in Viewer
+                                      </Button>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs text-primary"
+                                        asChild
+                                      >
+                                        <a href={fileUrl} download>
+                                          <Download className="h-3 w-3" />
+                                          Download
+                                        </a>
+                                      </Button>
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </div>
                   ) : (
                     <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
@@ -921,7 +1010,7 @@ export default function RegisteredPolicyDetailPage() {
                 <FileText className="h-3.5 w-3.5 text-primary" />
                 Registry Details
               </CardTitle>
-              <div className="shrink-0 max-w-[200px]">
+              <div className="flex items-center gap-2">
                 <Badge
                   variant="outline"
                   className={cn(
@@ -933,6 +1022,31 @@ export default function RegisteredPolicyDetailPage() {
                 >
                   {policy.publishStatus ? "Published" : "Unpublished"}
                 </Badge>
+                {canPublishVersion && (
+                  <Switch
+                    checked={Boolean(policy.publishStatus)}
+                    disabled={togglePublishMutation.isPending}
+                    onCheckedChange={(checked) => {
+                      togglePublishMutation.mutate(
+                        { publishStatus: checked },
+                        {
+                          onSuccess: () => {
+                            toast.success(
+                              checked
+                                ? "Policy document is now published and live in the official registry."
+                                : "Policy document has been unpublished from the public registry."
+                            );
+                          },
+                          onError: (err: any) => {
+                            toast.error(
+                              err?.message || "Failed to update policy publication status."
+                            );
+                          },
+                        }
+                      );
+                    }}
+                  />
+                )}
               </div>
             </CardHeader>
             <CardContent className="p-5 space-y-4">

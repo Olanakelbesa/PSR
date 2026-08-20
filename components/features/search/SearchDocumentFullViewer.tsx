@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -28,6 +28,11 @@ import {
   Send,
   User,
   Loader2,
+  GitBranch,
+  History,
+  ChevronDown,
+  EyeOff,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,6 +40,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { resolveFileUrl, downloadRemoteFile, extractFileName } from "@/lib/utils/resolve-file-url";
 import { PdfViewerDialog } from "@/components/shared/pdf-viewer-dialog";
 import { PdfViewer } from "@/components/shared/pdf-viewer";
@@ -428,6 +441,36 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
     meta.source_type === "policy_repository" ||
     meta.source_type === "policy";
 
+  // Policy version history state
+  const versions: any[] = useMemo(() => {
+    const vList = meta.versions || meta.version_history || [];
+    return Array.isArray(vList) ? vList : [];
+  }, [meta.versions, meta.version_history]);
+
+  const [selectedVersionIdx, setSelectedVersionIdx] = useState<number>(0);
+  const [showArchivedVersions, setShowArchivedVersions] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSelectedVersionIdx(0);
+    setShowArchivedVersions(false);
+    setActiveDocKey(0);
+  }, [document?.id, document?.source]);
+
+  const currentActiveIdx = useMemo(() => {
+    if (!versions.length) return 0;
+    const idx = versions.findIndex((v: any) => v.is_current);
+    return idx >= 0 ? idx : 0;
+  }, [versions]);
+
+  const activeVersion = versions[selectedVersionIdx] || versions[currentActiveIdx] || null;
+  const isViewingArchived = Boolean(activeVersion && !activeVersion.is_current && versions.length > 1);
+  const currentVersionCode = activeVersion?.version_code || activeVersion?.version || meta.version_code || null;
+  const currentSummaryOfChanges = activeVersion?.summary_of_changes ?? meta.summary_of_changes ?? "";
+
+  const archivedVersions = useMemo(() => {
+    return versions.filter((v: any, idx: number) => !v.is_current && idx !== currentActiveIdx);
+  }, [versions, currentActiveIdx]);
+
   const isExternal =
     !isPolicy &&
     Boolean(
@@ -447,23 +490,25 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
   const sourceBadgeLabel = isPolicy
     ? "Policy"
     : isExternal
-    ? "External Research"
-    : "Internal Research";
+      ? "External Research"
+      : "Internal Research";
 
   const sourceIndexLabel = isPolicy
     ? "Policy Repository"
     : isExternal
-    ? "External Research"
-    : "Internal Research";
+      ? "External Research"
+      : "Internal Research";
 
   const rawDocType = document.document_type?.trim();
   const displayDocType =
     rawDocType &&
-    !["policy_repository", "research_output", "document"].includes(rawDocType.toLowerCase())
+      !["policy_repository", "research_output", "document"].includes(rawDocType.toLowerCase())
       ? rawDocType
       : sourceBadgeLabel;
-  const abstractText = meta.abstract || (isPolicy ? meta.executive_summary : "") || "";
-  const execSummaryText = meta.executive_summary || "";
+
+  // Executive summary & Abstract resolution (ensures policy executive summaries are never lost)
+  const execSummaryText = meta.executive_summary || (isPolicy ? meta.abstract : "") || "";
+  const abstractText = meta.abstract || (isPolicy ? "" : meta.executive_summary) || "";
   const organization = cleanOrgName(meta.organization) || cleanOrgName(document.subtitle) || null;
   const doi = meta.doi || "";
   const ndmcRef = meta.ndmc_submission_reference || "";
@@ -481,6 +526,25 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
         grade: f.grade,
       }))
       : [];
+
+  // If a specific version is selected with its own document file, ensure it's available in publicFiles
+  if (isPolicy && activeVersion?.file_url && activeVersion.file_url !== "#") {
+    const verLabel = `Official Policy Document (${activeVersion.version || activeVersion.version_code || "Selected Version"})`;
+    const existingIdx = rawFiles.findIndex((f) => f.label.includes("Official Policy Document") || f.label.includes("Policy Document"));
+    if (existingIdx >= 0) {
+      rawFiles[existingIdx] = {
+        label: verLabel,
+        url: activeVersion.file_url,
+        type: "pdf",
+      };
+    } else {
+      rawFiles.unshift({
+        label: verLabel,
+        url: activeVersion.file_url,
+        type: "pdf",
+      });
+    }
+  }
 
   // Fallback ONLY if backend meta.public_files is empty
   if (rawFiles.length === 0) {
@@ -737,8 +801,14 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                 )}
                 <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-primary/70" />
-                  {formatDate(document.date)}
+                  {formatDate(activeVersion?.effective_date || document.date)}
                 </span>
+                {currentVersionCode && (
+                  <Badge variant="outline" className="text-[10px] font-mono font-bold rounded-lg gap-1 border-primary/30 text-primary bg-primary/5">
+                    <GitBranch className="h-2.5 w-2.5" />
+                    {currentVersionCode}
+                  </Badge>
+                )}
                 {doi && (
                   <Badge variant="secondary" className="text-[10px] font-mono rounded-lg gap-1">
                     <Hash className="h-2.5 w-2.5" />
@@ -813,54 +883,214 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                   </TabsList>
                 </div>
 
-                {/* ── Tab: Overview (Abstract + Executive Summary + Uploaded Files) ── */}
+                {/* ── Tab: Overview ── */}
                 <TabsContent value="overview" className="mt-0 space-y-6">
+                  {isPolicy ? (
+                    <>
+                      {/* Executive Summary Card for Policy */}
+                      <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
+                        <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                            <LayoutList className="h-3.5 w-3.5 text-primary" />
+                          </div>
+                          <div>
+                            <h2 className="text-sm font-bold text-foreground">Executive Summary</h2>
+                          </div>
+                        </div>
+                        <div className="p-5 sm:p-6">
+                          {execSummaryText ? (
+                            <RichText
+                              text={execSummaryText}
+                              className="text-foreground/90 font-medium"
+                            />
+                          ) : abstractText ? (
+                            <RichText
+                              text={abstractText}
+                              className="text-foreground/90 font-medium"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
+                              <LayoutList className="h-8 w-8 text-muted-foreground/40" />
+                              <p className="text-sm text-muted-foreground italic">No executive summary available for this policy.</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-                  {/* Abstract Card */}
-                  <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
-                    <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                        <BookOpen className="h-3.5 w-3.5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="text-sm font-bold text-foreground">Abstract</h2>
-                      </div>
-                    </div>
-                    <div className="p-5 sm:p-6">
-                      {abstractText ? (
-                        <RichText
-                          text={abstractText}
-                          className="text-foreground/90 font-medium"
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
-                          <BookOpen className="h-8 w-8 text-muted-foreground/40" />
-                          <p className="text-sm text-muted-foreground italic">No abstract available for this record.</p>
+                      {/* Abstract Card (if distinct from Executive Summary) */}
+                      {abstractText && abstractText !== execSummaryText && (
+                        <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
+                          <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                              <BookOpen className="h-3.5 w-3.5 text-primary" />
+                            </div>
+                            <div>
+                              <h2 className="text-sm font-bold text-foreground">Abstract</h2>
+                            </div>
+                          </div>
+                          <div className="p-5 sm:p-6">
+                            <RichText text={abstractText} className="text-foreground/90 font-medium" />
+                          </div>
                         </div>
                       )}
-                    </div>
-                  </div>
+                    </>
+                  ) : (
+                    <>
+                      {/* Abstract Card for Research */}
+                      <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
+                        <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                            <BookOpen className="h-3.5 w-3.5 text-primary" />
+                          </div>
+                          <div>
+                            <h2 className="text-sm font-bold text-foreground">Abstract</h2>
+                          </div>
+                        </div>
+                        <div className="p-5 sm:p-6">
+                          {abstractText ? (
+                            <RichText
+                              text={abstractText}
+                              className="text-foreground/90 font-medium"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
+                              <BookOpen className="h-8 w-8 text-muted-foreground/40" />
+                              <p className="text-sm text-muted-foreground italic">No abstract available for this record.</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-                  {/* Executive Summary Card (Combined on the same page view) */}
-                  {execSummaryText && execSummaryText !== abstractText && (
-                    <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
-                      <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
-                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                          <LayoutList className="h-3.5 w-3.5 text-primary" />
+                      {/* Executive Summary Card (if distinct) */}
+                      {execSummaryText && execSummaryText !== abstractText && (
+                        <div className="rounded-2xl border border-border/70 bg-card overflow-hidden shadow-xs">
+                          <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/30 px-5 py-3.5">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                              <LayoutList className="h-3.5 w-3.5 text-primary" />
+                            </div>
+                            <div>
+                              <h2 className="text-sm font-bold text-foreground">Executive Summary</h2>
+                            </div>
+                          </div>
+                          <div className="p-5 sm:p-6">
+                            <RichText text={execSummaryText} className="text-foreground/90 font-medium" />
+                          </div>
                         </div>
-                        <div>
-                          <h2 className="text-sm font-bold text-foreground">Executive Summary</h2>
-                        </div>
-                      </div>
-                      <div className="p-5 sm:p-6">
-                        <RichText text={execSummaryText} className="text-foreground/90 font-medium" />
-                      </div>
-                    </div>
+                      )}
+                    </>
                   )}
                 </TabsContent>
 
-                {/* ── Tab: Uploaded Files & Preview ── */}
+                {/* ── Tab: Policy Documents & Drafts / Files & Preview ── */}
                 <TabsContent value="files" className="mt-0 space-y-6">
+                  {/* Policy Version Switcher & Revision Bar */}
+                  {isPolicy && versions.length > 0 && (
+                    <div className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5 shadow-2xs space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                            <GitBranch className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                              Policy Document Version Edition
+                            </span>
+                            <p className="text-[11px] text-muted-foreground">
+                              Select a version to inspect its official files and review revision history.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Dropdown Selector */}
+                        {versions.length > 1 ? (
+                          <div className="flex items-center gap-2">
+                            <Select
+                              value={String(selectedVersionIdx)}
+                              onValueChange={(val) => {
+                                const nextIdx = parseInt(val, 10);
+                                setSelectedVersionIdx(nextIdx);
+                                setActiveDocKey(0);
+                              }}
+                            >
+                              <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-background border-border/80 min-w-[210px] shadow-2xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent align="end" className="rounded-xl shadow-lg border-border/80">
+                                {versions.map((ver: any, idx: number) => {
+                                  const isCur = ver.is_current || idx === currentActiveIdx;
+                                  const vCode = ver.version_code || ver.version || `Version ${idx + 1}`;
+                                  return (
+                                    <SelectItem key={ver.id || idx} value={String(idx)} className="text-xs">
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={cn(
+                                            "size-2 rounded-full shrink-0",
+                                            isCur ? "bg-emerald-500" : "bg-amber-500"
+                                          )}
+                                        />
+                                        <span className="font-semibold">{vCode}</span>
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {isCur ? "(Active Current)" : "(Archived)"}
+                                        </span>
+                                      </div>
+                                    </SelectItem>
+                                  );
+                                })}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-bold border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 font-mono"
+                          >
+                            {currentVersionCode || "Active Edition"}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {/* Archived Version Notice Banner */}
+                      {isViewingArchived && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200 text-xs">
+                          <div className="flex items-center gap-2">
+                            <History className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span className="font-medium">
+                              Viewing archived historical edition ({currentVersionCode || `Version ${selectedVersionIdx + 1}`}).
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedVersionIdx(currentActiveIdx);
+                              setActiveDocKey(0);
+                            }}
+                            className="h-6.5 text-[11px] font-semibold rounded-lg gap-1.5 border-amber-300 bg-white hover:bg-amber-100 dark:bg-amber-900/40 dark:hover:bg-amber-800 text-amber-900 dark:text-amber-100 shadow-2xs cursor-pointer"
+                          >
+                            <RotateCcw className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                            Return to Active Version
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* Collapsible Version Revision Notes */}
+                      {currentSummaryOfChanges && (
+                        <div className="pt-2 border-t border-border/40">
+                          <details className="group text-xs text-muted-foreground">
+                            <summary className="font-semibold text-foreground cursor-pointer hover:text-primary transition-colors flex items-center gap-1.5 select-none py-1">
+                              <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180 text-muted-foreground shrink-0" />
+                              <span>Version Revision Notes & Changelog ({currentVersionCode || "Current Edition"})</span>
+                            </summary>
+                            <div className="mt-2.5 p-3.5 rounded-xl bg-muted/40 border border-border/40 text-foreground leading-relaxed">
+                              <RichText text={currentSummaryOfChanges} className="text-foreground/90 font-medium text-xs sm:text-sm" />
+                            </div>
+                          </details>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {publicFiles.length > 0 ? (
                     <div className="space-y-5">
                       {/* Document Sub-navigation Pills */}
@@ -1140,9 +1370,12 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                     <MetaRow label="Source Index" value={sourceIndexLabel} />
                     {/* <MetaRow label="Access Level" value={document.access_level} accent /> */}
                     <MetaRow label="Document Type" value={displayDocType} />
+                    {currentVersionCode && <MetaRow label="Version" value={currentVersionCode} accent />}
                     <MetaRow label="Total Downloads" value={localDownloadCount} accent />
-                    <MetaRow label="Published" value={formatDate(document.date)} />
+                    <MetaRow label="Published" value={formatDate(activeVersion?.effective_date || document.date)} />
                     {serialVal && <MetaRow label="Serial No." value={serialVal} />}
+                    {activeVersion?.approval_date && <MetaRow label="Approved Date" value={formatDate(activeVersion.approval_date)} />}
+                    {meta.next_review_date && <MetaRow label="Next Review" value={formatDate(meta.next_review_date)} />}
                     {meta.reference_number && <MetaRow label="Ref Number" value={meta.reference_number} />}
                     {doi && <MetaRow label="DOI" value={doi} />}
                     {ndmcRef && <MetaRow label="NDMC Ref" value={ndmcRef} />}

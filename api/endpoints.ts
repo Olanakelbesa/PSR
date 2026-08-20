@@ -158,6 +158,9 @@ export const API_ENDPOINTS = {
     PUBLISH_VERSION: (id: string | number) => `/v1/policy-repository/${id}/publish-version/`,
     REVERT_VERSION: (id: string | number, versionId: string | number) =>
       `/v1/policy-repository/${id}/revert-version/${versionId}/`,
+    TOGGLE_VERSION_VISIBILITY: (id: string | number, versionId: string | number) =>
+      `/v1/policy-repository/${id}/versions/${versionId}/toggle-visibility/`,
+    TOGGLE_PUBLISH: (id: string | number) => `/v1/policy-repository/${id}/toggle-publish/`,
   },
 
   // ── Calls for Proposals ───────────────────────────────────────────────────
