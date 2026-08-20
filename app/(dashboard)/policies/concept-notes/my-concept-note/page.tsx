@@ -14,6 +14,8 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
+  Copy,
+  Check,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PageContainer } from "@/components/layout";
 import { DataTable } from "@/components/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -129,7 +137,47 @@ const STATUS_CONFIG: Record<
   },
 };
 
-// columns are created inside the page component so hooks can be used in actions
+// ── Helper: Copiable Version Badge ─────────────────────────────────────────────
+function CopiableVersionCell({ version }: { version?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const displayVersion = version || "—";
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!version) return;
+    navigator.clipboard.writeText(version);
+    setCopied(true);
+    toast.success(`Copied "${version}" to clipboard`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!version}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-muted/60 hover:bg-muted font-mono text-[11px] font-bold text-foreground border border-border/60 transition-all duration-200 group cursor-pointer shadow-2xs hover:border-primary/40 active:scale-95 disabled:cursor-default"
+          >
+            <span>{displayVersion}</span>
+            {version && (
+              copied ? (
+                <Check className="h-3 w-3 text-emerald-500 shrink-0" />
+              ) : (
+                <Copy className="h-3 w-3 text-muted-foreground group-hover:text-primary shrink-0 transition-colors opacity-70 group-hover:opacity-100" />
+              )
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {version ? "Click to copy version" : "No version assigned"}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function ConceptNotesPage() {
@@ -162,17 +210,14 @@ export default function ConceptNotesPage() {
       cell: ({ row }) => {
         const note = row.original;
         return (
-          <div className="flex flex-col gap-1 py-2  min-w-[160px] max-w-[340px]">
+          <div className="py-2 min-w-[160px]">
             <Link
               href={`/policies/concept-notes/my-concept-note/${note.id}`}
-              className="font-bold text-[15px] leading-tight text-foreground hover:text-primary transition-colors whitespace-pre-wrap break-words"
+              className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
               onClick={(e) => e.stopPropagation()}
             >
               {note.title}
             </Link>
-            <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-              {note.executiveSummary}
-            </p>
           </div>
         );
       },
@@ -278,8 +323,8 @@ export default function ConceptNotesPage() {
       ),
     },
     {
-      id: "version",
-      accessorKey: "version",
+      id: "versionNumber",
+      accessorKey: "versionNumber",
       header: ({ column }) => (
         <Button
           variant="ghost"
@@ -290,16 +335,9 @@ export default function ConceptNotesPage() {
           <ArrowUpDown className="ml-2 h-3 w-3 text-muted-foreground" />
         </Button>
       ),
-      cell: ({ row }) => {
-        const version = row.original.versionNumber;
-        if (!version)
-          return <span className="text-muted-foreground text-xs">—</span>;
-        return (
-          <span className="text-[13px] font-medium text-foreground font-mono">
-            {version}
-          </span>
-        );
-      },
+      cell: ({ row }) => (
+        <CopiableVersionCell version={row.original.versionNumber} />
+      ),
     },
     {
       id: "submissionDate",

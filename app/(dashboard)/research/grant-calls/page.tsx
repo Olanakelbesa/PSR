@@ -1,28 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
 import {
-  Calendar,
-  Clock,
-  ExternalLink,
-  FileText,
-  Filter,
   Search,
+  Filter,
+  RefreshCw,
+  Layers,
+  ShieldAlert,
+  X,
+  LayoutGrid,
+  List,
+  ArrowUpDown,
 } from "lucide-react";
-import { format, isAfter, isBefore, parseISO } from "date-fns";
-
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -33,236 +25,88 @@ import {
 } from "@/components/ui/select";
 import { PageContainer } from "@/components/layout";
 import { useGrantCalls } from "@/lib/queries/grant-calls";
-import { resolveFileUrl } from "@/lib/utils/resolve-file-url";
+import {
+  GrantCallCard,
+  isGrantCallOpen,
+  getGrantCallDeadlineInfo,
+} from "@/components/features/research/grant-calls/GrantCallCard";
+import {
+  GrantCallStats,
+  type GrantCallFilterType,
+} from "@/components/features/research/grant-calls/GrantCallStats";
 import { cn } from "@/lib/utils";
 import type { GrantCall } from "@/types/grant-call";
-import { HtmlContentRenderer } from "@/components/research/proposal/steps/HtmlContentRenderer";
 
-const statusConfig: Record<
-  string,
-  { label: string; variant: "default" | "secondary" | "outline" }
-> = {
-  draft: { label: "Draft", variant: "secondary" },
-  published: { label: "Published", variant: "default" },
-  archived: { label: "Archived", variant: "outline" },
-  open: { label: "Open", variant: "default" },
-  closed: { label: "Closed", variant: "outline" },
-};
-
-function isCallOpen(call: GrantCall) {
-  const status = (call.status ?? "").toLowerCase();
-  if (status && status !== "published" && status !== "open") return false;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (call.openDate) {
-    const openDate = parseISO(call.openDate);
-    openDate.setHours(0, 0, 0, 0);
-    if (isBefore(today, openDate)) return false;
-  }
-
-  if (call.closeDate) {
-    const closeDate = parseISO(call.closeDate);
-    closeDate.setHours(23, 59, 59, 999);
-    if (isAfter(today, closeDate)) return false;
-  }
-
-  return true;
-}
-
-function formatBudget(budget: GrantCall["budget"]) {
-  if (budget === null || budget === undefined || budget === "")
-    return "";
-  const numericBudget = typeof budget === "string" ? Number(budget) : budget;
-  if (Number.isNaN(numericBudget)) return String(budget);
-  return `ETB ${numericBudget.toLocaleString()}`;
-}
-
-function CallCard({ call }: { call: GrantCall }) {
-  const isOpen = isCallOpen(call);
-  const deadline = call.closeDate ? parseISO(call.closeDate) : null;
-  const daysRemaining = deadline
-    ? Math.ceil((deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    : 0;
-  const status = statusConfig[(call.status ?? "").toLowerCase()] ?? {
-    label: call.status ?? "Unknown",
-    variant: "secondary" as const,
-  };
-  const proposalTypes = call.proposalTypes ?? [];
-
-  return (
-    <Card className="hover:shadow-md transition-shadow border-border/60 h-full flex flex-col overflow-hidden">
-      <div className="relative h-60 w-full bg-muted">
-        <Image
-          src={resolveFileUrl(call.thumbnailImage) ?? "/grant-call.png"}
-          alt={call.title}
-          fill
-          className="object-cover"
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-        />
-      </div>
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <CardTitle className="text-lg leading-tight line-clamp-2">
-              {call.title}
-            </CardTitle>
-            <CardDescription className="line-clamp-2">
-              <HtmlContentRenderer
-                content={
-                  call.shortDescription ||
-                  call.description ||
-                  "No description available"
-                }
-              />
-            </CardDescription>
-          </div>
-          <Badge variant={status.variant}>{status.label}</Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="pt-0 flex flex-1 flex-col">
-        <div className="flex flex-wrap gap-2 mb-4">
-          {proposalTypes.slice(0, 3).map((proposalType) => (
-            <Badge key={proposalType.id} variant="outline" className="text-xs">
-              {proposalType.name}
-            </Badge>
-          ))}
-          {proposalTypes.length > 3 && (
-            <Badge variant="outline" className="text-xs">
-              +{proposalTypes.length - 3} more
-            </Badge>
-          )}
-        </div>
-
-        <p className="text-sm text-muted-foreground line-clamp-2 mb-4">
-          {call.currentYear
-            ? `Current year: ${call.currentYear}`
-            : call.eligibilityCriteria || ""}
-        </p>
-
-        <div className="grid grid-cols-1 gap-3 text-sm">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Calendar className="h-4 w-4" />
-            <span>
-              {deadline
-                ? `Deadline: ${format(deadline, "MMM d, yyyy")}`
-                : "Deadline not set"}
-            </span>
-          </div>
-          {formatBudget(call.budget) && (
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <Clock className="h-4 w-4" />
-              <span>{formatBudget(call.budget)}</span>
-            </div>
-          )}
-        </div>
-
-        {isOpen && daysRemaining > 0 && deadline && (
-          <div className="mt-3 flex items-center gap-2 text-sm">
-            <Clock
-              className={`h-4 w-4 ${daysRemaining <= 7 ? "text-amber-500" : "text-muted-foreground"}`}
-            />
-            <span
-              className={
-                daysRemaining <= 7
-                  ? "text-amber-500 font-medium"
-                  : "text-muted-foreground"
-              }
-            >
-              {daysRemaining} days remaining
-            </span>
-          </div>
-        )}
-
-        <div className="mt-auto flex items-end gap-2 pt-4">
-          <Button variant="outline" className="flex-1" asChild>
-            <Link href={`/research/grant-calls/${call.id}`}>
-              View Details
-              <ExternalLink className="h-4 w-4 ml-2" />
-            </Link>
-          </Button>
-          {isOpen && (
-            <Button className="flex-1" asChild>
-              <Link
-                href={`/research/proposals/my-proposals/new?callId=${call.id}`}
-              >
-                Apply Now
-              </Link>
-            </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-type StatsFilter = "all" | "open" | "closed" | "draft" | "closing_soon";
+type SortOption = "closing_soon" | "newest" | "budget_high" | "title_asc";
 
 export default function CallsForProposalsPage() {
-  const { data, isLoading, isError } = useGrantCalls({ limit: 100 });
-  const [statsFilter, setStatsFilter] = useState<StatsFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const { data, isLoading, isError, refetch } = useGrantCalls({ limit: 100 });
+  const [statsFilter, setStatsFilter] = useState<GrantCallFilterType>("all");
+  const [proposalTypeFilter, setProposalTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [sortBy, setSortBy] = useState<SortOption>("closing_soon");
 
-  const calls: GrantCall[] = data?.data ?? [];
-
-  const applyStatsFilter = (filter: StatsFilter) => {
-    setStatsFilter((current) => (current === filter ? "all" : filter));
-  };
-
-  const isCallClosingSoon = (call: GrantCall) => {
-    if (!isCallOpen(call) || !call.closeDate) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const closeDate = parseISO(call.closeDate);
-    closeDate.setHours(23, 59, 59, 999);
-    const daysRemaining = Math.ceil(
-      (closeDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
+  // Only display published / non-draft grant calls for researchers
+  const rawCalls: GrantCall[] = data?.data ?? [];
+  const calls = useMemo(() => {
+    return rawCalls.filter(
+      (c) => (c.status ?? "").toLowerCase() !== "draft",
     );
-    return daysRemaining <= 14 && daysRemaining >= 0;
-  };
+  }, [rawCalls]);
 
   const stats = useMemo(() => {
-    const allCalls = calls;
     return {
-      total: allCalls.length,
-      open: allCalls.filter(isCallOpen).length,
-      closed: allCalls.filter((c) => {
-        const s = (c.status ?? "").toLowerCase();
-        return s === "closed";
-      }).length,
-      draft: allCalls.filter((c) => (c.status ?? "").toLowerCase() === "draft").length,
-      closingSoon: allCalls.filter(isCallClosingSoon).length,
+      total: calls.length,
+      open: calls.filter(isGrantCallOpen).length,
+      closingSoon: calls.filter((c) => getGrantCallDeadlineInfo(c).isClosingSoon)
+        .length,
+      closed: calls.filter((c) => !isGrantCallOpen(c)).length,
     };
   }, [calls]);
 
+  // Extract all unique proposal types for filtering
+  const availableProposalTypes = useMemo(() => {
+    const map = new Map<string | number, string>();
+    calls.forEach((call) => {
+      (call.proposalTypes ?? []).forEach((type) => {
+        if (type.id && type.name) {
+          map.set(type.id, type.name);
+        }
+      });
+    });
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [calls]);
+
   const filteredCalls = useMemo<GrantCall[]>(() => {
-    return calls.filter((call) => {
+    const result = calls.filter((call) => {
+      // 1. Stats filter
       if (statsFilter !== "all") {
+        const isOpen = isGrantCallOpen(call);
+        const { isClosingSoon } = getGrantCallDeadlineInfo(call);
+
         switch (statsFilter) {
           case "open":
-            if (!isCallOpen(call)) return false;
-            break;
-          case "closed":
-            if ((call.status ?? "").toLowerCase() !== "closed") return false;
-            break;
-          case "draft":
-            if ((call.status ?? "").toLowerCase() !== "draft") return false;
+            if (!isOpen) return false;
             break;
           case "closing_soon":
-            if (!isCallClosingSoon(call)) return false;
+            if (!isClosingSoon) return false;
+            break;
+          case "closed":
+            if (isOpen) return false;
             break;
         }
       }
 
-      if (
-        statusFilter !== "all" &&
-        (call.status ?? "").toLowerCase() !== statusFilter
-      ) {
-        return false;
+      // 2. Proposal Type filter
+      if (proposalTypeFilter !== "all") {
+        const hasType = (call.proposalTypes ?? []).some(
+          (t) => String(t.id) === proposalTypeFilter || t.name === proposalTypeFilter,
+        );
+        if (!hasType) return false;
       }
 
+      // 3. Search Query
       const query = searchQuery.toLowerCase().trim();
       if (!query) return true;
 
@@ -272,7 +116,7 @@ export default function CallsForProposalsPage() {
         call.description,
         call.eligibilityCriteria,
         call.currentYear,
-        ...(call.proposalTypes ?? []).map((proposalType) => proposalType.name),
+        ...(call.proposalTypes ?? []).map((t) => t.name),
       ]
         .filter(Boolean)
         .join(" ")
@@ -280,31 +124,70 @@ export default function CallsForProposalsPage() {
 
       return searchableText.includes(query);
     });
-  }, [calls, searchQuery, statusFilter, statsFilter]);
 
-  const availableStatuses = useMemo<string[]>(() => {
-    const values = new Set<string>();
-    calls.forEach((call) => {
-      if (call.status) values.add(call.status.toLowerCase());
+    // Sort result
+    return result.sort((a, b) => {
+      if (sortBy === "title_asc") {
+        return a.title.localeCompare(b.title);
+      }
+      if (sortBy === "budget_high") {
+        const budgetA = Number(a.budget) || 0;
+        const budgetB = Number(b.budget) || 0;
+        return budgetB - budgetA;
+      }
+      if (sortBy === "closing_soon") {
+        const aOpen = isGrantCallOpen(a);
+        const bOpen = isGrantCallOpen(b);
+        if (aOpen && !bOpen) return -1;
+        if (!aOpen && bOpen) return 1;
+
+        const dateA = a.closeDate ? new Date(a.closeDate).getTime() : Infinity;
+        const dateB = b.closeDate ? new Date(b.closeDate).getTime() : Infinity;
+        return dateA - dateB;
+      }
+      // "newest" by default
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
     });
-    return Array.from(values);
-  }, [calls]);
+  }, [calls, searchQuery, statsFilter, proposalTypeFilter, sortBy]);
+
+  const isFiltering =
+    statsFilter !== "all" ||
+    proposalTypeFilter !== "all" ||
+    searchQuery.trim().length > 0;
+
+  const resetFilters = () => {
+    setStatsFilter("all");
+    setProposalTypeFilter("all");
+    setSearchQuery("");
+  };
 
   if (isError) {
     return (
       <PageContainer
         title="Grant Calls"
-        description="Browse available funding opportunities"
+        description="Browse available research funding and grant opportunities"
       >
-        <Card>
-          <CardContent className="p-12 text-center">
-            <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium mb-2">
-              Unable to load grant calls
-            </h3>
-            <p className="text-muted-foreground">
-              Please try again after the backend connection is restored.
-            </p>
+        <Card className="border-destructive/20 bg-destructive/5 rounded-2xl">
+          <CardContent className="p-12 text-center space-y-4">
+            <ShieldAlert className="h-12 w-12 mx-auto text-destructive opacity-80" />
+            <div className="space-y-1 max-w-md mx-auto">
+              <h3 className="text-lg font-bold text-foreground">
+                Unable to load grant opportunities
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                An error occurred while communicating with the server. Please check your network connection and try again.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => refetch()}
+              className="gap-2 rounded-xl"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </Button>
           </CardContent>
         </Card>
       </PageContainer>
@@ -314,146 +197,207 @@ export default function CallsForProposalsPage() {
   return (
     <PageContainer
       title="Grant Calls"
-      description="Browse and apply to available research funding opportunities"
+      description="Browse available research funding opportunities and submit grant proposals"
     >
-      <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {[
-            {
-              key: "all" as const,
-              label: "Total Calls",
-              value: stats.total,
-              color: "text-primary",
-              bg: "bg-primary/10",
-              border: "border-primary/20",
-              activeRing: "ring-primary/50 border-primary/40",
-            },
-            {
-              key: "open" as const,
-              label: "Open Calls",
-              value: stats.open,
-              color: "text-green-600",
-              bg: "bg-green-50",
-              border: "border-green-200",
-              activeRing: "ring-green-500/60 border-green-300",
-            },
-            {
-              key: "closed" as const,
-              label: "Closed Calls",
-              value: stats.closed,
-              color: "text-amber-600",
-              bg: "bg-amber-50",
-              border: "border-amber-200",
-              activeRing: "ring-amber-500/60 border-amber-300",
-            },
-            {
-              key: "draft" as const,
-              label: "Draft Calls",
-              value: stats.draft,
-              color: "text-muted-foreground",
-              bg: "bg-muted",
-              border: "border-border",
-              activeRing: "ring-muted-foreground/50 border-muted-foreground/30",
-            },
-            {
-              key: "closing_soon" as const,
-              label: "Closing Soon",
-              value: stats.closingSoon,
-              color: "text-orange-600",
-              bg: "bg-orange-50",
-              border: "border-orange-200",
-              activeRing: "ring-orange-500/60 border-orange-300",
-            },
-          ].map((stat) => {
-            const isActive = statsFilter === stat.key;
-            return (
-              <Card
-                key={stat.key}
-                role="button"
-                tabIndex={0}
-                onClick={() => applyStatsFilter(stat.key)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    applyStatsFilter(stat.key);
-                  }
-                }}
-                className={cn(
-                  "cursor-pointer border shadow-sm transition-all hover:shadow-md",
-                  stat.border,
-                  isActive && cn("ring-2 shadow-md", stat.activeRing),
-                )}
-              >
-                <CardContent className="p-4 flex items-center gap-4">
-                  <div className={cn("shrink-0 rounded-full p-3", stat.bg)}>
-                    <FileText className={cn("h-5 w-5", stat.color)} />
-                  </div>
-                  <div>
-                    <div className="text-2xl font-black">
-                      {isLoading ? (
-                        <Skeleton className="h-8 w-12" />
-                      ) : (
-                        stat.value
-                      )}
-                    </div>
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {stat.label}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+      <div className="space-y-6 w-full max-w-full">
+        {/* Metric Cards (Drafts excluded) */}
+        <GrantCallStats
+          stats={stats}
+          currentFilter={statsFilter}
+          onFilterChange={setStatsFilter}
+          isLoading={isLoading}
+        />
 
-        <div className="flex flex-col sm:flex-row gap-4">
+        {/* Search & Filter Controls Toolbar */}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          {/* Search Bar */}
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search grant calls..."
+              placeholder="Search by title, topics, keywords or academic year..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              className="pl-10 pr-9 h-11 rounded-xl bg-card border-border/80 text-sm w-full"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1 rounded-full"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-48">
-              <Filter className="h-4 w-4 mr-2" />
-              <SelectValue placeholder="Filter by status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              {availableStatuses.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {status.charAt(0).toUpperCase() + status.slice(1)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Proposal Type Select Filter */}
+            {availableProposalTypes.length > 0 && (
+              <Select
+                value={proposalTypeFilter}
+                onValueChange={setProposalTypeFilter}
+              >
+                <SelectTrigger className="w-full sm:w-48 h-11 rounded-xl bg-card border-border/80 text-xs sm:text-sm">
+                  <Layers className="h-4 w-4 mr-2 text-primary opacity-70" />
+                  <SelectValue placeholder="Proposal Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Proposal Types</SelectItem>
+                  {availableProposalTypes.map((type) => (
+                    <SelectItem key={type.id} value={String(type.id)}>
+                      {type.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {/* Sort Select */}
+            <Select
+              value={sortBy}
+              onValueChange={(val) => setSortBy(val as SortOption)}
+            >
+              <SelectTrigger className="w-full sm:w-44 h-11 rounded-xl bg-card border-border/80 text-xs sm:text-sm">
+                <ArrowUpDown className="h-4 w-4 mr-2 text-muted-foreground" />
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="closing_soon">Closing Soonest</SelectItem>
+                <SelectItem value="newest">Newest Added</SelectItem>
+                <SelectItem value="budget_high">Highest Budget</SelectItem>
+                <SelectItem value="title_asc">Title (A - Z)</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* View Mode Toggle */}
+            <div className="hidden sm:flex items-center border border-border/80 bg-card rounded-xl p-1 h-11">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setViewMode("grid")}
+                className={cn(
+                  "h-9 px-2.5 rounded-lg text-xs font-semibold gap-1.5",
+                  viewMode === "grid"
+                    ? "bg-primary/10 text-primary font-bold shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <LayoutGrid className="h-4 w-4" />
+                <span className="hidden md:inline">Grid</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setViewMode("list")}
+                className={cn(
+                  "h-9 px-2.5 rounded-lg text-xs font-semibold gap-1.5",
+                  viewMode === "list"
+                    ? "bg-primary/10 text-primary font-bold shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <List className="h-4 w-4" />
+                <span className="hidden md:inline">List</span>
+              </Button>
+            </div>
+
+            {/* Reset Filters button when active */}
+            {isFiltering && (
+              <Button
+                variant="ghost"
+                onClick={resetFilters}
+                className="h-11 px-3 text-xs font-semibold text-muted-foreground hover:text-foreground rounded-xl"
+              >
+                Reset
+              </Button>
+            )}
+          </div>
         </div>
 
+        {/* Results Counter */}
+        {!isLoading && (
+          <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
+            <span>
+              Showing <strong className="text-foreground font-semibold">{filteredCalls.length}</strong>{" "}
+              {filteredCalls.length === 1 ? "opportunity" : "opportunities"}
+              {isFiltering ? " matching filters" : ""}
+            </span>
+          </div>
+        )}
+
+        {/* Loading Skeletons */}
         {isLoading ? (
-          <Card>
-            <CardContent className="p-12 text-center text-muted-foreground">
-              Loading grant calls...
-            </CardContent>
-          </Card>
+          <div
+            className={cn(
+              viewMode === "grid"
+                ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
+                : "space-y-4",
+            )}
+          >
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Card
+                key={index}
+                className="overflow-hidden rounded-2xl border-border/60"
+              >
+                <Skeleton className="aspect-[16/9] w-full" />
+                <div className="p-5 space-y-3">
+                  <Skeleton className="h-4 w-1/3" />
+                  <Skeleton className="h-5 w-4/5" />
+                  <Skeleton className="h-10 w-full" />
+                  <div className="pt-4 border-t flex justify-between gap-2">
+                    <Skeleton className="h-9 flex-1 rounded-xl" />
+                    <Skeleton className="h-9 flex-1 rounded-xl" />
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
         ) : filteredCalls.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          /* Cards Grid / List */
+          <div
+            className={cn(
+              viewMode === "grid"
+                ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
+                : "flex flex-col gap-4",
+            )}
+          >
             {filteredCalls.map((call) => (
-              <CallCard key={call.id} call={call} />
+              <GrantCallCard
+                key={call.id}
+                call={call}
+                viewMode={viewMode}
+              />
             ))}
           </div>
         ) : (
-          <Card>
-            <CardContent className="p-12 text-center">
-              <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-              <h3 className="text-lg font-medium mb-2">No calls found</h3>
-              <p className="text-muted-foreground mb-4">
-                {searchQuery || statusFilter !== "all"
-                  ? "Try adjusting your search or filter criteria"
-                  : "There are no grant calls available at this time"}
-              </p>
+          /* Empty State */
+          <Card className="rounded-2xl border-dashed border-border/80 bg-muted/20">
+            <CardContent className="p-12 text-center space-y-4">
+              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
+                <Filter className="h-6 w-6 opacity-60" />
+              </div>
+              <div className="space-y-1 max-w-sm mx-auto">
+                <h3 className="text-base font-bold text-foreground">
+                  No grant calls found
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {isFiltering
+                    ? "No grant opportunities matched your active search or filters. Try adjusting your query or resetting filters."
+                    : "There are currently no active grant calls available for application."}
+                </p>
+              </div>
+              {isFiltering && (
+                <Button
+                  variant="outline"
+                  onClick={resetFilters}
+                  className="rounded-xl text-xs font-semibold"
+                >
+                  Clear All Filters
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}

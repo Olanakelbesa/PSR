@@ -1,0 +1,380 @@
+"use client";
+
+import Link from "next/link";
+import { format, parseISO } from "date-fns";
+import {
+  Calendar,
+  Clock,
+  ArrowUpRight,
+  Banknote,
+  GraduationCap,
+  Layers,
+  ExternalLink,
+  Edit,
+} from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { GrantImageWithFallback } from "./GrantImageWithFallback";
+import {
+  isGrantCallOpen,
+  getGrantCallDeadlineInfo,
+  formatBudget,
+  stripHtmlTags,
+} from "./GrantCallCard";
+import { cn } from "@/lib/utils";
+import type { GrantCall } from "@/types/grant-call";
+
+interface ManageGrantCardProps {
+  call: GrantCall;
+  viewMode?: "grid" | "list";
+}
+
+const statusConfig: Record<
+  string,
+  { label: string; className: string }
+> = {
+  draft: {
+    label: "Draft",
+    className: "bg-muted text-muted-foreground border-border",
+  },
+  published: {
+    label: "Published",
+    className: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800",
+  },
+  open: {
+    label: "Open",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800",
+  },
+  closed: {
+    label: "Closed",
+    className: "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700",
+  },
+  archived: {
+    label: "Archived",
+    className: "bg-zinc-100 text-zinc-600 border-zinc-300 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-700",
+  },
+};
+
+export function ManageGrantCard({ call, viewMode = "grid" }: ManageGrantCardProps) {
+  const isOpen = isGrantCallOpen(call);
+  const { deadline, daysRemaining, isClosingSoon } = getGrantCallDeadlineInfo(call);
+  const proposalTypes = call.proposalTypes ?? [];
+  const budgetStr = formatBudget(call.budget);
+  const rawStatus = (call.status ?? "draft").toLowerCase();
+  const statusInfo = statusConfig[rawStatus] ?? {
+    label: call.status ?? "Unknown",
+    className: "bg-muted text-muted-foreground border-border",
+  };
+
+  const descriptionSnippet =
+    stripHtmlTags(call.shortDescription) ||
+    stripHtmlTags(call.description) ||
+    "Managed research grant funding opportunity.";
+
+  // List View Mode
+  if (viewMode === "list") {
+    return (
+      <Card className="group border-border/70 bg-card hover:border-primary/40 hover:shadow-md transition-shadow duration-150 rounded-2xl overflow-hidden w-full contain-paint p-0 pb-0 gap-0">
+        <div className="flex flex-col sm:flex-row items-stretch">
+          {/* Thumbnail */}
+          <div className="relative w-full sm:w-56 md:w-72 shrink-0 bg-muted aspect-[16/9] sm:aspect-auto sm:self-stretch min-h-[160px] sm:min-h-full overflow-hidden">
+            <GrantImageWithFallback
+              src={call.thumbnailImage || call.bannerImage}
+              alt={call.title}
+              fallbackSrc="/grant-call.png"
+              containerClassName="absolute inset-0 w-full h-full"
+              className="group-hover:scale-105 transition-transform duration-300 ease-out object-cover w-full h-full"
+            />
+            {/* Status overlay */}
+            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10">
+              <Badge
+                variant="outline"
+                className={cn(
+                  "font-semibold text-[11px] px-2.5 py-0.5 shadow-sm border",
+                  statusInfo.className,
+                )}
+              >
+                {isOpen && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse inline-block" />
+                )}
+                {statusInfo.label}
+              </Badge>
+
+              {isOpen && isClosingSoon && daysRemaining !== null && (
+                <Badge
+                  variant="outline"
+                  className="bg-amber-500 text-amber-950 font-bold border-amber-400 text-[10px] px-2 py-0.5 shadow-sm flex items-center gap-1"
+                >
+                  <Clock className="w-3 h-3" />
+                  {daysRemaining === 0 ? "Closes Today" : `${daysRemaining}d left`}
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          {/* List Content */}
+          <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3 min-w-0">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {call.currentYear && (
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] font-semibold bg-primary/5 text-primary border border-primary/20 px-2 py-0.5"
+                    >
+                      <GraduationCap className="w-3 h-3 mr-1 inline-block" />
+                      {call.currentYear}
+                    </Badge>
+                  )}
+                  {proposalTypes.map((type) => (
+                    <Badge
+                      key={type.id}
+                      variant="outline"
+                      className="text-[10px] text-muted-foreground px-2 py-0.5 max-w-[150px] truncate"
+                    >
+                      <Layers className="w-2.5 h-2.5 mr-1 inline-block opacity-70 shrink-0" />
+                      <span className="truncate">{type.name}</span>
+                    </Badge>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>
+                      {deadline ? format(deadline, "MMM d, yyyy") : "Deadline not set"}
+                    </span>
+                  </div>
+                  {budgetStr && (
+                    <div className="flex items-center gap-1 font-medium text-foreground">
+                      <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{budgetStr}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors duration-150 leading-snug">
+                <Link href={`/research/manage-grants/${call.id}`}>
+                  {call.title}
+                </Link>
+              </h3>
+
+              <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                {descriptionSnippet}
+              </p>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-border/50">
+              <div className="text-[11px] text-muted-foreground hidden sm:block">
+                Administrative management & settings
+              </div>
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="rounded-xl h-8 text-xs font-medium flex-1 sm:flex-initial"
+                >
+                  <Link href={`/research/manage-grants/${call.id}`}>
+                    <span>View Details</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
+                  </Link>
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  title="Open in new tab"
+                  className="rounded-xl h-8 w-8 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                >
+                  <Link
+                    href={`/research/manage-grants/${call.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span className="sr-only">Open in new tab</span>
+                  </Link>
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="rounded-xl h-8 text-xs font-semibold px-3 gap-1.5 flex-1 sm:flex-initial"
+                  asChild
+                >
+                  <Link href={`/research/manage-grants/${call.id}/edit`}>
+                    <Edit className="w-3 h-3" />
+                    <span>Edit Call</span>
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  // Grid View Mode (Default)
+  return (
+    <Card className="group flex flex-col h-full overflow-hidden border-border/70 bg-card hover:border-primary/40 hover:shadow-lg transition-shadow duration-150 rounded-2xl w-full contain-paint p-0 pb-0 gap-0">
+      {/* Card Image Banner */}
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+        <GrantImageWithFallback
+          src={call.thumbnailImage || call.bannerImage}
+          alt={call.title}
+          fallbackSrc="/grant-call.png"
+          className="group-hover:scale-105 transition-transform duration-300 ease-out"
+        />
+
+        {/* Status Badge Overlay */}
+        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10">
+          <Badge
+            variant="outline"
+            className={cn(
+              "font-semibold text-[11px] px-2.5 py-0.5 shadow-sm border",
+              statusInfo.className,
+            )}
+          >
+            {isOpen && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse inline-block" />
+            )}
+            {statusInfo.label}
+          </Badge>
+
+          {isOpen && isClosingSoon && daysRemaining !== null && (
+            <Badge
+              variant="outline"
+              className="bg-amber-500 text-amber-950 font-bold border-amber-400 text-[10px] px-2 py-0.5 shadow-sm flex items-center gap-1"
+            >
+              <Clock className="w-3 h-3" />
+              {daysRemaining === 0 ? "Closes Today" : `${daysRemaining}d left`}
+            </Badge>
+          )}
+        </div>
+
+        {/* Academic Year Tag Overlay & New Tab link */}
+        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+          {call.currentYear && (
+            <Badge
+              variant="secondary"
+              className="bg-card/95 text-foreground text-[10px] font-medium shadow-sm border border-border/60"
+            >
+              <GraduationCap className="w-3 h-3 mr-1 text-primary inline-block" />
+              {call.currentYear}
+            </Badge>
+          )}
+          <Link
+            href={`/research/manage-grants/${call.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open in new tab"
+            className="p-1 rounded-md bg-card/95 hover:bg-card text-muted-foreground hover:text-foreground shadow-sm border border-border/50 transition-colors"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span className="sr-only">Open in new tab</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Card Body */}
+      <CardContent className="p-4 sm:p-5 flex flex-1 flex-col justify-between space-y-4">
+        <div className="space-y-2.5">
+          {/* Proposal Types Pills */}
+          {proposalTypes.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {proposalTypes.slice(0, 2).map((type) => (
+                <Badge
+                  key={type.id}
+                  variant="secondary"
+                  className="bg-primary/5 text-primary border border-primary/20 text-[10px] font-medium px-2 py-0.5 rounded-md max-w-[140px] truncate"
+                >
+                  <Layers className="w-2.5 h-2.5 mr-1 inline-block opacity-70 shrink-0" />
+                  <span className="truncate">{type.name}</span>
+                </Badge>
+              ))}
+              {proposalTypes.length > 2 && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] text-muted-foreground font-medium px-1.5 py-0.5 rounded-md"
+                >
+                  +{proposalTypes.length - 2} more
+                </Badge>
+              )}
+            </div>
+          )}
+
+          {/* Title */}
+          <div>
+            <h3 className="text-base font-bold leading-snug line-clamp-2 text-foreground group-hover:text-primary transition-colors duration-150">
+              <Link href={`/research/manage-grants/${call.id}`}>
+                {call.title}
+              </Link>
+            </h3>
+          </div>
+
+          {/* Description Preview */}
+          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+            {descriptionSnippet}
+          </p>
+        </div>
+
+        {/* Metadata & Actions */}
+        <div className="space-y-3 pt-2">
+          {/* Key Meta Row */}
+          <div className="flex flex-wrap items-center justify-between gap-y-1.5 gap-x-2 pt-2 border-t border-border/60 text-xs">
+            <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+              <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="truncate">
+                {deadline ? format(deadline, "MMM d, yyyy") : "Deadline not set"}
+              </span>
+            </div>
+
+            {budgetStr ? (
+              <div className="flex items-center gap-1.5 text-muted-foreground min-w-0 font-medium text-foreground ml-auto">
+                <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="truncate font-semibold">{budgetStr}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] ml-auto">
+                <span>Budget not set</span>
+              </div>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center gap-2 pt-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 min-w-0 h-9 rounded-xl font-medium text-xs transition-colors duration-150"
+              asChild
+            >
+              <Link href={`/research/manage-grants/${call.id}`}>
+                <span className="truncate">View Details</span>
+                <ArrowUpRight className="w-3.5 h-3.5 ml-1 shrink-0" />
+              </Link>
+            </Button>
+
+            <Button
+              size="sm"
+              variant="default"
+              className="flex-1 min-w-0 h-9 rounded-xl font-semibold text-xs shadow-sm gap-1.5 transition-colors duration-150"
+              asChild
+            >
+              <Link href={`/research/manage-grants/${call.id}/edit`}>
+                <Edit className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Edit Call</span>
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
