@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   ArrowUpDown,
   BookOpen,
   Building2,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Download,
   Eye,
   FileText,
@@ -16,12 +20,20 @@ import {
   Microscope,
   Search,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import {
@@ -32,8 +44,7 @@ import { extractFileName, resolveFileUrl, downloadRemoteFile } from "@/lib/utils
 import { tokenStorage } from "@/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { SearchDocumentFullViewer } from "@/components/features/search/SearchDocumentFullViewer";
-
-const PAGE_SIZE = 100;
+import { useDebounce } from "@/hooks/useDebounce";
 
 type PublicationTab = "all" | "policy_repository" | "research_output";
 
@@ -72,7 +83,7 @@ function formatDate(dateValue?: string | null) {
   const parsed = new Date(dateValue);
   return Number.isNaN(parsed.getTime())
     ? dateValue
-    : parsed.toLocaleDateString();
+    : parsed.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
 function getAccessBadgeClass(accessLevel?: string) {
@@ -124,13 +135,21 @@ function tabToUrlType(tab: PublicationTab) {
 export default function PublicPublicationsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+
   const routeSearch = searchParams.get("search") ?? "";
   const routeSelected = searchParams.get("selected") ?? null;
   const routeSelectedSource = searchParams.get("selected_source") ?? null;
   const routeType = searchParams.get("type");
   const routeSource = searchParams.get("source");
+  const routePage = parseInt(searchParams.get("page") || "1", 10);
+  const routePageSize = parseInt(searchParams.get("pageSize") || "10", 10);
+
+  const currentPage = Number.isNaN(routePage) || routePage < 1 ? 1 : routePage;
+  const pageSize = [10, 20, 50].includes(routePageSize) ? routePageSize : 10;
 
   const [searchQuery, setSearchQuery] = useState(routeSearch);
+  const debouncedSearch = useDebounce(searchQuery, 400);
+
   const [activeTab, setActiveTab] = useState<PublicationTab>(() =>
     resolveTabFromParams(routeType, routeSource),
   );
@@ -138,64 +157,68 @@ export default function PublicPublicationsPage() {
   const [sortBy, setSortBy] = useState<"newest" | "oldest">("newest");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const resultsRef = useRef<HTMLDivElement>(null);
 
+  // Sync search input state if URL param changes externally
   useEffect(() => {
     setSearchQuery(routeSearch);
   }, [routeSearch]);
 
+  // Sync tab if URL param changes externally
   useEffect(() => {
     setActiveTab(resolveTabFromParams(routeType, routeSource));
   }, [routeType, routeSource]);
 
-  const isAuth = typeof window !== "undefined" ? !!tokenStorage.get() : false;
+  // Debounced search sync to URL (resets page to 1)
+  useEffect(() => {
+    if (debouncedSearch.trim() !== routeSearch.trim()) {
+      const params = new URLSearchParams(searchParams.toString());
+      if (debouncedSearch.trim()) {
+        params.set("search", debouncedSearch.trim());
+      } else {
+        params.delete("search");
+      }
+      params.set("page", "1");
+      const qs = params.toString();
+      router.push(qs ? `/publications?${qs}` : "/publications", { scroll: false });
+    }
+  }, [debouncedSearch]);
+
+  const [mounted, setMounted] = useState(false);
+  const [isAuth, setIsAuth] = useState(false);
   const [accessFilter, setAccessFilter] = useState<"all" | "public" | "restricted">("all");
 
-  const { data, isLoading, isError } = useUnifiedSearch({
+  useEffect(() => {
+    setMounted(true);
+    setIsAuth(!!tokenStorage.get());
+  }, []);
+
+  const { data, isLoading, isError, isFetching } = useUnifiedSearch({
     search: routeSearch,
     source: activeTab,
     access_level: isAuth ? accessFilter : "public",
     mode: "hybrid",
     sort: sortBy === "newest" ? "date_desc" : "date_asc",
-    page_size: PAGE_SIZE,
+    page: currentPage,
+    page_size: pageSize,
   });
 
   const publications = useMemo(() => {
-    const results = (data?.results ?? []).filter(isPublishedPolicy);
+    return (data?.results ?? []).filter(isPublishedPolicy);
+  }, [data?.results]);
 
-    if (!searchQuery.trim()) return results;
-
-    const q = searchQuery.toLowerCase();
-    return results.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q) ||
-        item.document_type.toLowerCase().includes(q) ||
-        item.snippet.toLowerCase().includes(q) ||
-        String(item.metadata?.organization ?? "")
-          .toLowerCase()
-          .includes(q) ||
-        String(item.metadata?.serial_number ?? "")
-          .toLowerCase()
-          .includes(q) ||
-        String(item.metadata?.version_code ?? "")
-          .toLowerCase()
-          .includes(q),
-    );
-  }, [data?.results, searchQuery]);
+  const totalDocuments = data?.meta?.total ?? 0;
+  const totalPages = data?.meta?.total_pages ?? Math.max(1, Math.ceil(totalDocuments / pageSize));
 
   const tabCounts = useMemo(() => {
-    const policy =
-      data?.meta?.counts?.policy_repository ??
-      publications.filter((item) => item.source === "policy_repository").length;
-    const research =
-      data?.meta?.counts?.research_outputs ??
-      publications.filter((item) => item.source === "research_output").length;
+    const policy = data?.meta?.counts?.policy_repository ?? 0;
+    const research = data?.meta?.counts?.research_outputs ?? 0;
     return {
       all: policy + research,
       policy_repository: policy,
       research_output: research,
     };
-  }, [data?.meta?.counts, publications]);
+  }, [data?.meta?.counts]);
 
   // Sync selected document from URL parameters if present
   useEffect(() => {
@@ -229,22 +252,45 @@ export default function PublicPublicationsPage() {
     router.replace(qs ? `/publications?${qs}` : "/publications", { scroll: false });
   };
 
+  const updateUrlParams = (updates: Record<string, string | number | null | undefined>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    Object.entries(updates).forEach(([key, val]) => {
+      if (val === null || val === undefined || val === "") {
+        params.delete(key);
+      } else {
+        params.set(key, String(val));
+      }
+    });
+    const qs = params.toString();
+    router.push(qs ? `/publications?${qs}` : "/publications", { scroll: false });
+  };
+
   const handleTabChange = (value: string) => {
     const next = value as PublicationTab;
     setActiveTab(next);
 
-    const params = new URLSearchParams(searchParams.toString());
     const typeValue = tabToUrlType(next);
-    if (typeValue) {
-      params.set("type", typeValue);
-    } else {
-      params.delete("type");
+    updateUrlParams({
+      type: typeValue,
+      source: null,
+      selected: null,
+      selected_source: null,
+      page: 1,
+    });
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages || newPage === currentPage) return;
+    updateUrlParams({ page: newPage });
+    if (resultsRef.current) {
+      resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    params.delete("source");
-    params.delete("selected");
-    params.delete("selected_source");
-    const qs = params.toString();
-    router.push(qs ? `/publications?${qs}` : "/publications");
+  };
+
+  const handlePageSizeChange = (newSize: string) => {
+    const parsed = parseInt(newSize, 10);
+    if (!parsed) return;
+    updateUrlParams({ pageSize: parsed, page: 1 });
   };
 
   const trackDownload = async (item: SearchResultItem) => {
@@ -280,6 +326,25 @@ export default function PublicPublicationsPage() {
     downloadRemoteFile(resolvedUrl, extractFileName(resolvedUrl));
   };
 
+  // Helper for numbered pagination with ellipsis
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | "ellipsis-left" | "ellipsis-right")[] = [];
+    if (currentPage <= 4) {
+      pages.push(1, 2, 3, 4, 5, "ellipsis-right", totalPages);
+    } else if (currentPage >= totalPages - 3) {
+      pages.push(1, "ellipsis-left", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+    } else {
+      pages.push(1, "ellipsis-left", currentPage - 1, currentPage, currentPage + 1, "ellipsis-right", totalPages);
+    }
+    return pages;
+  }, [currentPage, totalPages]);
+
+  const startRecord = totalDocuments === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endRecord = Math.min(currentPage * pageSize, totalDocuments);
+
   const emptyLabel =
     activeTab === "research_output"
       ? "research outputs"
@@ -290,6 +355,7 @@ export default function PublicPublicationsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <main className="grow w-full">
+        {/* Header Hero Banner */}
         <section className="relative w-full h-[380px] md:h-[480px] overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 z-10 opacity-90" />
 
@@ -354,7 +420,7 @@ export default function PublicPublicationsPage() {
                     key={tab.value}
                     type="button"
                     onClick={() => handleTabChange(tab.value)}
-                    className={`flex flex-col sm:flex-row items-center justify-center gap-2 p-3 sm:py-3.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 ${
+                    className={`flex flex-col sm:flex-row items-center justify-center gap-2 p-3 sm:py-3.5 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer ${
                       isActive
                         ? "bg-primary text-primary-foreground shadow-md scale-[1.02]"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -381,12 +447,22 @@ export default function PublicPublicationsPage() {
                   placeholder="Search titles, summaries, organization, serial numbers..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-11 h-11 rounded-2xl bg-background border-border/80 text-sm font-medium"
+                  className="pl-11 pr-10 h-11 rounded-2xl bg-background border-border/80 text-sm font-medium"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-3.5 top-3.5 text-muted-foreground hover:text-foreground p-0.5 rounded-full"
+                    title="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-                {isAuth && (
+                {mounted && isAuth && (
                   <div className="flex items-center p-1 bg-muted/70 rounded-2xl border border-border/80 gap-1 shrink-0">
                     {[
                       { value: "all", label: "All Access" },
@@ -396,7 +472,10 @@ export default function PublicPublicationsPage() {
                       <button
                         key={lvl.value}
                         type="button"
-                        onClick={() => setAccessFilter(lvl.value as any)}
+                        onClick={() => {
+                          setAccessFilter(lvl.value as any);
+                          updateUrlParams({ page: 1 });
+                        }}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                           accessFilter === lvl.value
                             ? "bg-background text-foreground shadow-2xs border border-border/60"
@@ -412,8 +491,11 @@ export default function PublicPublicationsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setSortBy(sortBy === "newest" ? "oldest" : "newest")}
-                  className="h-11 rounded-2xl gap-2 font-semibold text-xs border-border/80 shrink-0"
+                  onClick={() => {
+                    setSortBy(sortBy === "newest" ? "oldest" : "newest");
+                    updateUrlParams({ page: 1 });
+                  }}
+                  className="h-11 rounded-2xl gap-2 font-semibold text-xs border-border/80 shrink-0 cursor-pointer"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
                   <span>Sort: {sortBy === "newest" ? "Newest First" : "Oldest First"}</span>
@@ -424,12 +506,22 @@ export default function PublicPublicationsPage() {
         </section>
 
         {/* Publications Results List */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 space-y-6">
-          <div className="flex items-center justify-between">
+        <section
+          ref={resultsRef}
+          id="publications-results-section"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 space-y-6 scroll-mt-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Library className="w-5 h-5 text-primary" />
-              Repository Documents ({publications.length})
+              Repository Documents ({totalDocuments})
             </h2>
+            {isFetching && !isLoading && (
+              <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-primary animate-ping" />
+                Updating results...
+              </span>
+            )}
           </div>
 
           {isLoading ? (
@@ -530,7 +622,7 @@ export default function PublicPublicationsPage() {
                                 e.stopPropagation();
                                 handleOpenDoc(pub);
                               }}
-                              className="text-xs font-bold text-primary group-hover:text-primary/90 gap-1.5 px-3 h-9 rounded-xl hover:bg-primary/5"
+                              className="text-xs font-bold text-primary group-hover:text-primary/90 gap-1.5 px-3 h-9 rounded-xl hover:bg-primary/5 cursor-pointer"
                             >
                               <Maximize2 className="w-3.5 h-3.5" />
                               View Document Details
@@ -540,7 +632,7 @@ export default function PublicPublicationsPage() {
                               size="sm"
                               disabled={isDownloading}
                               onClick={(e) => handleDownload(pub, e)}
-                              className="rounded-xl font-bold text-xs uppercase px-4 h-9 gap-1.5 shadow"
+                              className="rounded-xl font-bold text-xs uppercase px-4 h-9 gap-1.5 shadow cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
                               {isDownloading ? "Downloading..." : "Download File"}
@@ -567,10 +659,134 @@ export default function PublicPublicationsPage() {
                       setSearchQuery("");
                       handleTabChange("all");
                     }}
-                    className="mt-2 text-xs font-bold rounded-xl"
+                    className="mt-2 text-xs font-bold rounded-xl cursor-pointer"
                   >
                     Clear Search
                   </Button>
+                </div>
+              )}
+
+              {/* ── Responsive Server-Side Pagination Footer ─────────────────── */}
+              {!isLoading && totalDocuments > 0 && (
+                <div className="mt-8 pt-6 border-t border-border/70 flex flex-col md:flex-row items-center justify-between gap-4">
+                  {/* Results Count Summary */}
+                  <div className="text-xs text-muted-foreground order-2 md:order-1 text-center md:text-left">
+                    Showing <strong className="font-semibold text-foreground">{startRecord}</strong> to{" "}
+                    <strong className="font-semibold text-foreground">{endRecord}</strong> of{" "}
+                    <strong className="font-semibold text-foreground">{totalDocuments}</strong> documents
+                  </div>
+
+                  {/* Controls Container */}
+                  <div className="flex flex-wrap items-center justify-center gap-3 order-1 md:order-2">
+                    {/* Rows Per Page Selector */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground font-medium">Per page:</span>
+                      <Select
+                        value={String(pageSize)}
+                        onValueChange={handlePageSizeChange}
+                      >
+                        <SelectTrigger className="h-8 w-18 text-xs font-semibold rounded-lg bg-background border-border/80 cursor-pointer">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[10, 20, 50].map((size) => (
+                            <SelectItem key={size} value={String(size)} className="text-xs font-medium cursor-pointer">
+                              {size}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Pagination Buttons */}
+                    <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-xl border border-border/60">
+                      {/* First Page */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-lg cursor-pointer"
+                        disabled={currentPage <= 1 || isLoading}
+                        onClick={() => handlePageChange(1)}
+                        title="First page"
+                      >
+                        <ChevronsLeft className="h-4 w-4" />
+                      </Button>
+
+                      {/* Previous Page */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-lg cursor-pointer"
+                        disabled={currentPage <= 1 || isLoading}
+                        onClick={() => handlePageChange(currentPage - 1)}
+                        title="Previous page"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+
+                      {/* Page Numbers */}
+                      <div className="hidden sm:flex items-center gap-1">
+                        {pageNumbers.map((p, idx) => {
+                          if (p === "ellipsis-left" || p === "ellipsis-right") {
+                            return (
+                              <span
+                                key={`ellipsis-${idx}`}
+                                className="px-1.5 text-xs text-muted-foreground font-bold"
+                              >
+                                ...
+                              </span>
+                            );
+                          }
+
+                          const isActive = p === currentPage;
+                          return (
+                            <Button
+                              key={`page-${p}`}
+                              variant={isActive ? "default" : "ghost"}
+                              size="sm"
+                              className={`h-8 min-w-8 px-2 text-xs font-bold rounded-lg cursor-pointer transition-all ${
+                                isActive
+                                  ? "shadow-xs font-mono font-bold"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                              onClick={() => handlePageChange(p)}
+                            >
+                              {p}
+                            </Button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Mobile Page Indicator */}
+                      <span className="sm:hidden text-xs font-bold px-2 text-foreground font-mono">
+                        {currentPage} / {totalPages}
+                      </span>
+
+                      {/* Next Page */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-lg cursor-pointer"
+                        disabled={currentPage >= totalPages || isLoading}
+                        onClick={() => handlePageChange(currentPage + 1)}
+                        title="Next page"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+
+                      {/* Last Page */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-lg cursor-pointer"
+                        disabled={currentPage >= totalPages || isLoading}
+                        onClick={() => handlePageChange(totalPages)}
+                        title="Last page"
+                      >
+                        <ChevronsRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

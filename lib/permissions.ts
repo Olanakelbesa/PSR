@@ -33,9 +33,12 @@ export const PERMISSIONS = {
   SETTING_VIEW_ATTACHMENT: "setting.view_attachment",
   SETTING_ADD_ATTACHMENT: "setting.add_attachment",
   SETTING_CHANGE_ATTACHMENT: "setting.change_attachment",
-  SETTING_DELETE_ATTACHMENT: "setting.delete_attachment",
   SETTING_VIEW_RESEARCHSETTING: "setting.view_researchsetting",
   SETTING_CHANGE_RESEARCHSETTING: "setting.change_researchsetting",
+  SETTING_VIEW_OFFICE: "setting.view_office",
+  SETTING_ADD_OFFICE: "setting.add_office",
+  SETTING_CHANGE_OFFICE: "setting.change_office",
+  SETTING_DELETE_OFFICE: "setting.delete_office",
 
   // ─── Policy — Concept Notes ──────────────────────────────────────────────────
   POLICY_VIEW_CONCEPTNOTE: "policy_proposals.view_conceptnote",
@@ -146,6 +149,8 @@ export const PERMISSION_GROUPS = {
     PERMISSIONS.SETTING_CHANGE_RESEARCHSETTING,
     PERMISSIONS.SETTING_VIEW_GRANTSETTING,
     PERMISSIONS.SETTING_VIEW_RESEARCHSETTING,
+    PERMISSIONS.SETTING_VIEW_OFFICE,
+    PERMISSIONS.SETTING_CHANGE_OFFICE,
     PERMISSIONS.USER_VIEW,
   ],
   USER_MANAGEMENT: [
@@ -332,6 +337,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
   {
     prefix: "/settings/taxonomy",
     permissions: PERMISSION_GROUPS.SETTINGS_ACCESS,
+  },
+  {
+    prefix: "/settings/offices",
+    permissions: [PERMISSIONS.SETTING_VIEW_OFFICE, ...PERMISSION_GROUPS.SETTINGS_ACCESS],
   },
 ];
 

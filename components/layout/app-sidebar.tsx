@@ -415,6 +415,12 @@ export const navigationGroups: NavGroup[] = [
             permissions: [...PERMISSION_GROUPS.AUDIT_LOGS],
           },
           {
+            label: "Office Management",
+            href: "/settings/offices",
+            icon: Building2,
+            permissions: [...PERMISSION_GROUPS.SETTINGS_ACCESS],
+          },
+          {
             label: "Taxonomy",
             href: "/settings/taxonomy",
             icon: Tags,

@@ -10,6 +10,7 @@ import {
   Tags,
   Bell,
   Lock,
+  Building2,
 } from "lucide-react";
 
 import { PageContainer } from "@/components/layout";
@@ -105,6 +106,14 @@ export default function SettingsHubPage() {
                     title="Audit logs"
                     description="Review system activity and document events."
                     icon={History}
+                  />
+                )}
+                {canViewTaxonomy && (
+                  <AdminLink
+                    href="/settings/offices"
+                    title="Offices"
+                    description="Manage directorates, departments, and offices."
+                    icon={Building2}
                   />
                 )}
                 {canViewTaxonomy && hasPermission(PERMISSIONS.SETTING_VIEW_GRANTSETTING) && (

@@ -77,8 +77,9 @@ export const API_ENDPOINTS = {
     PROPOSAL_TYPES: "/v1/proposaltypes/",
     PROPOSAL_SUB_TYPES: "/v1/proposalsubtypes/",
     SUB_CALL_TYPES: "/v1/subcalltypes",
-    OFFICE_LEVELS: "/v1/office-levels",
-    OFFICES: "/v1/offices",
+    OFFICE_LEVELS: "/v1/officelevels/",
+    OFFICE_TYPES: "/v1/officetypes/",
+    OFFICES: "/v1/offices/",
     INTERNAL_USERS: "/v1/users/selector/",
     CHECKLIST_TEMPLATES: "/v1/checklisttemplates/",
     ISSUE_TYPES: "/v1/issuetypes/",
@@ -411,6 +412,32 @@ export const API_ENDPOINTS = {
 
   ROLES: {
     LIST: "/v1/roles/",
+  },
+
+  OFFICES: {
+    LIST: "/v1/offices/",
+    DETAIL: (id: string | number) => `/v1/offices/${id}/`,
+    CREATE: "/v1/offices/",
+    UPDATE: (id: string | number) => `/v1/offices/${id}/`,
+    DELETE: (id: string | number) => `/v1/offices/${id}/`,
+    LEVELS: "/v1/officelevels/",
+    TYPES: "/v1/officetypes/",
+  },
+
+  OFFICE_LEVELS: {
+    LIST: "/v1/officelevels/",
+    DETAIL: (id: string | number) => `/v1/officelevels/${id}/`,
+    CREATE: "/v1/officelevels/",
+    UPDATE: (id: string | number) => `/v1/officelevels/${id}/`,
+    DELETE: (id: string | number) => `/v1/officelevels/${id}/`,
+  },
+
+  OFFICE_TYPES: {
+    LIST: "/v1/officetypes/",
+    DETAIL: (id: string | number) => `/v1/officetypes/${id}/`,
+    CREATE: "/v1/officetypes/",
+    UPDATE: (id: string | number) => `/v1/officetypes/${id}/`,
+    DELETE: (id: string | number) => `/v1/officetypes/${id}/`,
   },
 
 } as const;
