@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   Eye,
   Globe,
   Paperclip,

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   XCircle,
   Search,
   Send,
@@ -329,6 +330,7 @@ export default function MyExternalResearchPage() {
         id: "actions",
         header: () => <div className="text-right">Actions</div>,
         cell: ({ row }) => {
+          const item = row.original;
           const statusLower = item.status.toLowerCase();
           const isDraft = statusLower === "draft";
           const isApproved = statusLower === "approved";
