@@ -26,11 +26,16 @@ import {
   useOffice,
   useOfficesForSelect,
 } from "@/lib/queries/office";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 export function SubmissionInformationSection() {
   const form = useFormContext<ProposalFormInput>();
   const submissionLevel = form.watch("submissionLevel");
   const receivingOffice = form.watch("receivingOffice");
+  const officeToSubmit = form.watch("officeToSubmit");
+
+  const { user } = useCurrentUser();
+  const hasAutoFilledRef = React.useRef(false);
 
   const { data: researchOffices = [] } = useOfficesForSelect({
     is_research_office: true,
@@ -55,6 +60,30 @@ export function SubmissionInformationSection() {
     },
     [submissionLevel],
   );
+
+  // Auto-fill user's default Organization and Unit for new proposals
+  useEffect(() => {
+    if (!user || hasAutoFilledRef.current) return;
+
+    const currentOrg = form.getValues("submissionLevel");
+    const currentUnit = form.getValues("officeToSubmit");
+
+    if (!currentOrg && user.organization?.id) {
+      form.setValue("submissionLevel", String(user.organization.id), {
+        shouldDirty: false,
+        shouldValidate: true,
+      });
+    }
+
+    if (!currentUnit && user.unit?.id) {
+      form.setValue("officeToSubmit", String(user.unit.id), {
+        shouldDirty: false,
+        shouldValidate: true,
+      });
+    }
+
+    hasAutoFilledRef.current = true;
+  }, [user, form]);
 
   // Clear stale receiving office values that are not active research offices.
   useEffect(() => {
@@ -104,18 +133,36 @@ export function SubmissionInformationSection() {
 
   const handleSubmissionLevelChange = useCallback(
     (value: string) => {
-      form.setValue("submissionLevel", value);
-      form.setValue("officeToSubmit", undefined);
-      form.setValue("receivingOffice", undefined);
+      form.setValue("submissionLevel", value, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      form.clearErrors("submissionLevel");
+
+      // If user selected their home organization, default back to their unit; otherwise clear unit
+      if (
+        user?.organization?.id &&
+        String(user.organization.id) === value &&
+        user.unit?.id
+      ) {
+        form.setValue("officeToSubmit", String(user.unit.id), {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+      } else {
+        form.setValue("officeToSubmit", undefined, { shouldDirty: true });
+      }
       form.clearErrors("officeToSubmit");
-      form.clearErrors("receivingOffice");
     },
-    [form],
+    [form, user],
   );
 
   const handleReceivingOfficeChange = useCallback(
     (value: string) => {
-      form.setValue("receivingOffice", value);
+      form.setValue("receivingOffice", value, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
       form.clearErrors("receivingOffice");
     },
     [form],
@@ -123,7 +170,10 @@ export function SubmissionInformationSection() {
 
   const handleOfficeToSubmitChange = useCallback(
     (value: string) => {
-      form.setValue("officeToSubmit", value);
+      form.setValue("officeToSubmit", value, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
       form.clearErrors("officeToSubmit");
     },
     [form],
@@ -165,6 +215,14 @@ export function SubmissionInformationSection() {
                     placeholder="Select Organization"
                     searchPlaceholder="Search organizations..."
                     emptyMessage="No organizations found"
+                    additionalOptions={
+                      user?.organization ? [user.organization] : undefined
+                    }
+                    selectedLabel={
+                      field.value === String(user?.organization?.id)
+                        ? user?.organization?.name
+                        : undefined
+                    }
                     className={cn(
                       fieldState.error &&
                         "border-destructive focus:border-destructive focus:ring-destructive",
@@ -197,6 +255,17 @@ export function SubmissionInformationSection() {
                     }
                     searchPlaceholder="Search units..."
                     emptyMessage="No units found"
+                    additionalOptions={
+                      submissionLevel === String(user?.organization?.id) &&
+                      user?.unit
+                        ? [user.unit]
+                        : undefined
+                    }
+                    selectedLabel={
+                      field.value === String(user?.unit?.id)
+                        ? user?.unit?.name
+                        : undefined
+                    }
                     className={cn(
                       fieldState.error &&
                         "border-destructive focus:border-destructive focus:ring-destructive",

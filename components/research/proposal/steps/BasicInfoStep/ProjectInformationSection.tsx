@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { useThematicAreas } from "@/lib/queries/thematic-area";
 import { useSubThematicAreas } from "@/lib/queries/sub-thematic-area";
@@ -202,95 +203,122 @@ export function ProjectInformationSection({ proposalId }: ProjectInformationSect
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-6">
           <FormField
             control={form.control}
             name="thematicAreas"
-            render={({ field, fieldState }) => (
-              <FormItem>
-                <FormLabel>Thematic Areas *</FormLabel>
-                <FormControl>
-                  <SearchableSelect<Theme>
-                    key={`thematic-area-${thematicAreasData?.data?.length || 0}-${thematicAreaId || ""}`}
-                    value=""
-                    onValueChange={(value) => {
-                      if (!value) return;
-                      const currentValues = Array.isArray(field.value)
-                        ? (field.value as string[])
-                        : [];
-                      if (currentValues.includes(value)) return;
-                      field.onChange([...currentValues, value]);
-                      form.setValue("thematicArea", value);
-                    }}
-                    useQueryHook={useThematicAreasOptions}
-                    getOptionValue={(theme) => String(theme.id)}
-                    getOptionLabel={(theme) => theme.name}
-                    placeholder="Add thematic area"
-                    searchPlaceholder="Search thematic areas..."
-                    emptyMessage={
-                      isThematicAreasError
-                        ? "Using value from proposal"
-                        : "No thematic areas available"
-                    }
-                    noResultsMessage="No thematic areas found"
-                    loadingMessage="Loading thematic areas..."
-                    limit={5}
-                    error={!!fieldState.error}
-                    triggerClassName={cn(
-                      fieldState.error &&
-                        "border-destructive focus:border-destructive focus:ring-destructive",
-                    )}
-                  />
-                </FormControl>
-                {Array.isArray(field.value) && field.value.length > 0 ? (
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    {field.value.map((value: string) => {
-                      const label =
-                        thematicAreasData?.data?.find(
-                          (theme) => String(theme.id) === String(value),
-                        )?.name || value;
+            render={({ field, fieldState }) => {
+              const selectedValues = Array.isArray(field.value)
+                ? (field.value as string[])
+                : field.value
+                  ? [String(field.value)]
+                  : [];
 
-                      return (
-                        <Badge key={value} variant="secondary" className="gap-1 pr-1">
-                          <span>{label}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-4 w-4 shrink-0 rounded-full p-0 text-muted-foreground hover:text-foreground"
-                            onClick={() => {
-                              const nextValues = (field.value as string[]).filter(
-                                (item) => item !== value,
-                              );
-                              field.onChange(nextValues);
-                              form.setValue(
-                                "thematicArea",
-                                nextValues[0] || "",
-                              );
-                            }}
-                          >
-                            <X className="h-3 w-3" />
-                          </Button>
-                        </Badge>
-                      );
-                    })}
+              return (
+                <FormItem className="space-y-2">
+                  <div className="space-y-1">
+                    <FormLabel className="text-sm font-semibold">Thematic Areas *</FormLabel>
+                    <p className="text-xs text-muted-foreground">
+                      Select one or more research thematic areas relevant to your project.
+                    </p>
                   </div>
-                ) : null}
-                <FormMessage />
-              </FormItem>
-            )}
+                  <FormControl>
+                    <SearchableSelect<Theme>
+                      key={`thematic-area-select-${thematicAreasData?.data?.length || 0}`}
+                      value=""
+                      onValueChange={(value) => {
+                        if (!value) return;
+                        if (selectedValues.includes(value)) return;
+                        const nextValues = [...selectedValues, value];
+                        field.onChange(nextValues);
+                        form.setValue("thematicArea", nextValues[0] || "");
+                      }}
+                      useQueryHook={useThematicAreasOptions}
+                      getOptionValue={(theme) => String(theme.id)}
+                      getOptionLabel={(theme) => theme.name}
+                      placeholder="Search and add thematic areas..."
+                      searchPlaceholder="Search thematic areas..."
+                      emptyMessage={
+                        isThematicAreasError
+                          ? "Using value from proposal"
+                          : "No thematic areas available"
+                      }
+                      noResultsMessage="No thematic areas found"
+                      loadingMessage="Loading thematic areas..."
+                      limit={50}
+                      excludeValues={selectedValues}
+                      error={!!fieldState.error}
+                      triggerClassName={cn(
+                        "h-11",
+                        fieldState.error &&
+                          "border-destructive focus:border-destructive focus:ring-destructive",
+                      )}
+                    />
+                  </FormControl>
+                  {selectedValues.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      {selectedValues.map((value: string) => {
+                        const label =
+                          thematicAreasData?.data?.find(
+                            (theme) => String(theme.id) === String(value),
+                          )?.name || value;
+
+                        return (
+                          <Badge
+                            key={value}
+                            variant="secondary"
+                            className="gap-2 py-1.5 px-3 text-xs bg-primary/10 text-primary border border-primary/25 hover:bg-primary/15 transition-all shadow-2xs"
+                          >
+                            <span className="font-medium">{label}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-4 w-4 shrink-0 rounded-full p-0 text-primary/70 hover:text-primary hover:bg-primary/20 transition-colors"
+                              onClick={() => {
+                                const nextValues = selectedValues.filter(
+                                  (item) => item !== value,
+                                );
+                                field.onChange(nextValues);
+                                form.setValue(
+                                  "thematicArea",
+                                  nextValues[0] || "",
+                                );
+                                if (nextValues.length === 0) {
+                                  form.setValue("subThematicArea", undefined);
+                                }
+                              }}
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          </Badge>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <FormMessage />
+                </FormItem>
+              );
+            }}
           />
+
+          <Separator className="bg-border/60" />
 
           <FormField
             control={form.control}
             name="subThematicArea"
             render={({ field, fieldState }) => (
-              <FormItem>
-                <FormLabel>Sub Thematic Area</FormLabel>
+              <FormItem className="space-y-2">
+                <div className="space-y-1">
+                  <FormLabel className="text-sm font-semibold">Sub Thematic Area</FormLabel>
+                  <p className="text-xs text-muted-foreground">
+                    Optional specialization topic belonging to the selected thematic area.
+                  </p>
+                </div>
                 <FormControl>
                   <SearchableSelect<SubThematicArea>
-                    key={`sub-thematic-area-${thematicAreaId || ""}-${subThematicAreasData?.data?.length || 0}-${subThematicAreaId || ""}`}
-                    value={field.value ?? ""}
+                    key={`sub-thematic-area-${thematicAreaId || ""}`}
+                    value={field.value ? String(field.value) : ""}
                     onValueChange={(value) => {
                       field.onChange(value === "" ? undefined : value);
                     }}
@@ -310,10 +338,11 @@ export function ProjectInformationSection({ proposalId }: ProjectInformationSect
                     }
                     noResultsMessage="No sub thematic areas found"
                     loadingMessage="Loading sub thematic areas..."
-                    limit={5}
+                    limit={50}
                     disabled={!thematicAreaId}
                     error={!!fieldState.error}
                     triggerClassName={cn(
+                      "h-11",
                       fieldState.error &&
                         "border-destructive focus:border-destructive focus:ring-destructive",
                     )}

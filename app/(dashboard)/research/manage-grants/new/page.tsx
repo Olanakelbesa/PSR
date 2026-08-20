@@ -80,6 +80,30 @@ import {
   publishGrantCall,
 } from "@/api/services/grant-calls.service";
 import { useProposalTypes } from "@/lib/queries/proposal-type";
+import { StyledDatePicker } from "@/components/ui/date-picker";
+
+function formatDateToISO(date: Date | null): string {
+  if (!date) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseISOToDate(isoString?: string | null): Date | null {
+  if (!isoString) return null;
+  const clean = isoString.split("T")[0];
+  const parts = clean.split("-");
+  if (parts.length !== 3) {
+    const d = new Date(isoString);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10) - 1;
+  const day = parseInt(parts[2], 10);
+  const d = new Date(year, month, day);
+  return isNaN(d.getTime()) ? null : d;
+}
 
 const InstallmentPlansPayloadSchema = z
   .array(
@@ -98,13 +122,56 @@ const InstallmentPlansPayloadSchema = z
     }
   });
 
+const GRANT_STATUS_OPTIONS = [
+  {
+    id: "draft",
+    label: "Draft",
+    badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    dot: "bg-amber-500",
+    activeRing: "ring-amber-500/30 border-amber-500/60 bg-amber-500/5",
+    description: "Visible only to administrators. Hidden from public listings.",
+  },
+  {
+    id: "published",
+    label: "Published",
+    badge: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+    dot: "bg-blue-500",
+    activeRing: "ring-blue-500/30 border-blue-500/60 bg-blue-500/5",
+    description: "Announced publicly to researchers. Countdown to open date.",
+  },
+  {
+    id: "open",
+    label: "Open",
+    badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    dot: "bg-emerald-500",
+    activeRing: "ring-emerald-500/30 border-emerald-500/60 bg-emerald-500/5",
+    description: "Actively accepting research proposal submissions.",
+  },
+  {
+    id: "closed",
+    label: "Closed",
+    badge: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+    dot: "bg-rose-500",
+    activeRing: "ring-rose-500/30 border-rose-500/60 bg-rose-500/5",
+    description: "Call deadline passed. Submissions are closed.",
+  },
+  {
+    id: "archived",
+    label: "Archived",
+    badge: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30",
+    dot: "bg-slate-500",
+    activeRing: "ring-slate-500/30 border-slate-500/60 bg-slate-500/5",
+    description: "Concluded historical grant call stored for records.",
+  },
+] as const;
+
 export default function NewGrantPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("<p></p>");
   const [eligibilityCriteria, setEligibilityCriteria] = useState("<p></p>");
   const [status, setStatus] = useState("draft");
-  const [openDate, setOpenDate] = useState("2025-01-01");
-  const [closeDate, setCloseDate] = useState("2025-06-01");
+  const [openDate, setOpenDate] = useState("");
+  const [closeDate, setCloseDate] = useState("");
 
   const [installments, setInstallments] = useState([
     { id: 1, percentage: 40 },
@@ -514,45 +581,25 @@ export default function NewGrantPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label htmlFor="year" className="text-sm font-semibold">
-                    Current Year
-                  </Label>
-                  <Select
-                    value={currentYear}
-                    onValueChange={(v) => setCurrentYear(v)}
-                  >
-                    <SelectTrigger id="year" className="h-11">
-                      <SelectValue placeholder="Select Year" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="2026">2026</SelectItem>
-                      <SelectItem value="2027">2027</SelectItem>
-                      <SelectItem value="2028">2028</SelectItem>
-                      <SelectItem value="2029">2029</SelectItem>
-                      <SelectItem value="2030">2030</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="status" className="text-sm font-semibold">
-                    Status
-                  </Label>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger id="status" className="h-11">
-                      <SelectValue placeholder="Select Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="published">Published</SelectItem>
-                      <SelectItem value="open">Open for Submission</SelectItem>
-                      <SelectItem value="closed">Closed</SelectItem>
-                      <SelectItem value="archived">Archived</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="year" className="text-sm font-semibold">
+                  Current Year
+                </Label>
+                <Select
+                  value={currentYear}
+                  onValueChange={(v) => setCurrentYear(v)}
+                >
+                  <SelectTrigger id="year" className="h-11">
+                    <SelectValue placeholder="Select Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2026">2026</SelectItem>
+                    <SelectItem value="2027">2027</SelectItem>
+                    <SelectItem value="2028">2028</SelectItem>
+                    <SelectItem value="2029">2029</SelectItem>
+                    <SelectItem value="2030">2030</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-4">
@@ -693,38 +740,42 @@ export default function NewGrantPage() {
               <CardTitle className="text-lg font-bold tracking-tight">
                 Application Dates
               </CardTitle>
+              <CardDescription>
+                Define the submission window for researcher applications
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
+                <div className="space-y-2 flex flex-col">
                   <Label htmlFor="open-date" className="text-sm font-semibold">
                     Open Date
                   </Label>
-                  <div className="relative">
-                    <Input
-                      id="open-date"
-                      type="date"
-                      value={openDate}
-                      onChange={(e) => setOpenDate(e.target.value)}
-                      className="pl-10 h-11 bg-muted/10"
-                    />
-                    <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  </div>
+                  <StyledDatePicker
+                    selected={parseISOToDate(openDate)}
+                    onChange={(date) => setOpenDate(formatDateToISO(date))}
+                    placeholder="Select open date"
+                    dateFormat="yyyy-MM-dd"
+                    className="h-11 bg-muted/10"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Date when researchers can begin submitting proposals.
+                  </p>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 flex flex-col">
                   <Label htmlFor="close-date" className="text-sm font-semibold">
                     Close Date
                   </Label>
-                  <div className="relative">
-                    <Input
-                      id="close-date"
-                      type="date"
-                      value={closeDate}
-                      onChange={(e) => setCloseDate(e.target.value)}
-                      className="pl-10 h-11 bg-muted/10"
-                    />
-                    <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  </div>
+                  <StyledDatePicker
+                    selected={parseISOToDate(closeDate)}
+                    onChange={(date) => setCloseDate(formatDateToISO(date))}
+                    placeholder="Select close date"
+                    minDate={parseISOToDate(openDate) || undefined}
+                    dateFormat="yyyy-MM-dd"
+                    className="h-11 bg-muted/10"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Final deadline for researcher proposal submissions.
+                  </p>
                 </div>
               </div>
             </CardContent>
@@ -967,8 +1018,67 @@ export default function NewGrantPage() {
                 GRANT STATUS
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-8 pt-6">
+            <CardContent className="space-y-6 pt-6">
+              {/* Lifecycle Status Selector */}
               <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Grant Call Current Status
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-[11px] font-semibold capitalize px-2 py-0.5 border shadow-2xs",
+                      GRANT_STATUS_OPTIONS.find((s) => s.id === status)?.badge,
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full mr-1.5 animate-pulse",
+                        GRANT_STATUS_OPTIONS.find((s) => s.id === status)?.dot,
+                      )}
+                    />
+                    {GRANT_STATUS_OPTIONS.find((s) => s.id === status)?.label || status}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-2">
+                  {GRANT_STATUS_OPTIONS.map((opt) => {
+                    const isSelected = status === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setStatus(opt.id)}
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold border transition-all text-left cursor-pointer",
+                          isSelected
+                            ? cn("shadow-xs font-bold ring-2", opt.activeRing)
+                            : "border-border/50 bg-background/60 hover:bg-muted/40 text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "h-2 w-2 rounded-full shrink-0",
+                            opt.dot,
+                            isSelected && "ring-2 ring-background",
+                          )}
+                        />
+                        <span className="truncate">{opt.label}</span>
+                        {isSelected && (
+                          <Check className="h-3 w-3 ml-auto text-foreground shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[11px] text-muted-foreground bg-muted/30 p-2.5 rounded-lg border border-border/40 leading-relaxed">
+                  {GRANT_STATUS_OPTIONS.find((s) => s.id === status)?.description}
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-border/40 space-y-3">
                 <div className="flex justify-between text-xs font-bold tracking-wider">
                   <span className="text-muted-foreground">Progress</span>
                   <span className="text-primary">{progress}%</span>

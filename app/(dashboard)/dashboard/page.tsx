@@ -16,6 +16,7 @@ import {
   FileText,
   FlaskConical,
   RefreshCcw,
+  ShieldCheck,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
@@ -88,6 +89,7 @@ const RESEARCH_CARD_KEYS = new Set([
   "under_expert_review",
   "ready_for_funding",
   "funded_proposal",
+  "irb_submissions",
   "research_repository_registered",
 ]);
 
@@ -106,6 +108,7 @@ const overviewIcons: Record<string, IconType> = {
   under_expert_review: Clock,
   ready_for_funding: AlertCircle,
   funded_proposal: CheckCircle2,
+  irb_submissions: ShieldCheck,
   research_repository_registered: FlaskConical,
 };
 
@@ -217,6 +220,13 @@ const cardStyles: Record<
     iconColor: "text-teal-500 dark:text-teal-400",
     glowColor: "shadow-teal-500/5 hover:shadow-teal-500/10",
   },
+  irb_submissions: {
+    bgGradient: "from-indigo-500/5 to-purple-500/5 dark:from-indigo-500/10 dark:to-purple-500/10",
+    borderHover: "hover:border-indigo-500/30",
+    iconBg: "bg-indigo-500/10 dark:bg-indigo-500/20",
+    iconColor: "text-indigo-500 dark:text-indigo-400",
+    glowColor: "shadow-indigo-500/5 hover:shadow-indigo-500/10",
+  },
   research_repository_registered: {
     bgGradient: "from-emerald-500/5 to-teal-500/5 dark:from-emerald-500/10 dark:to-teal-500/10",
     borderHover: "hover:border-emerald-500/30",
@@ -241,6 +251,7 @@ const CARD_ROUTES: Record<string, string> = {
   under_expert_review: "/research/proposals/technical-reviews",
   ready_for_funding: "/research/ready-for-funding",
   funded_proposal: "/research/funding-recommendations",
+  irb_submissions: "/research/irb-clearance/my-submissions",
   research_repository_registered: "/research/repository",
 };
 
@@ -259,6 +270,7 @@ const CARD_PERMISSIONS: Record<string, readonly PermissionValue[]> = {
   under_expert_review: [PERMISSIONS.RESEARCH_VIEW_INDIVIDUAL_REVIEW],
   ready_for_funding: [PERMISSIONS.RESEARCH_VIEW_READY_FOR_FUNDING],
   funded_proposal: [PERMISSIONS.RESEARCH_VIEW_FUNDING_RECOMMENDATION],
+  irb_submissions: [],
   research_repository_registered: [PERMISSIONS.RESEARCH_VIEW_FINAL_SUBMISSION],
 };
 
@@ -414,6 +426,7 @@ function StatCard({ stat, canAccess }: { stat: DashboardOverviewCard; canAccess:
         stat.key === "under_expert_review" && "bg-violet-500",
         stat.key === "ready_for_funding" && "bg-sky-500",
         stat.key === "funded_proposal" && "bg-teal-500",
+        stat.key === "irb_submissions" && "bg-indigo-500",
         stat.key === "research_repository_registered" && "bg-emerald-500"
       )} />
 
@@ -450,7 +463,15 @@ function StatCard({ stat, canAccess }: { stat: DashboardOverviewCard; canAccess:
           <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-950/30">
             <ClipboardCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              {assignedCount} need your action
+              {stat.actionLabel
+                ? stat.actionLabel
+                : stat.key === "ready_for_funding"
+                  ? `${assignedCount} pending decision`
+                  : stat.key === "funded_proposal"
+                    ? `${assignedCount} pending recommendation`
+                    : stat.key === "irb_submissions"
+                      ? `${assignedCount} pending irb submission`
+                      : `${assignedCount} need your action`}
             </span>
             <ChevronRight className="ml-auto h-3.5 w-3.5 text-amber-400" />
           </div>

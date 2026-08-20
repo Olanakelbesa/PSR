@@ -363,14 +363,7 @@ export default function EditConceptNotePage() {
     }
 
     previousOrganizationRef.current = selectedOrganization;
-
-    if (!selectedUnit || isLoadingUnits) return;
-
-    const isValid = units.some((unit) => String(unit.id) === selectedUnit);
-    if (!isValid && units.length > 0) {
-      form.setValue("unit", "");
-    }
-  }, [form, selectedOrganization, selectedUnit, units, isLoadingUnits]);
+  }, [form, selectedOrganization]);
 
   const completionItems = [
     title.trim().length > 0,

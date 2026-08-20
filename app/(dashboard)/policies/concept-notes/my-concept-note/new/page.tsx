@@ -171,15 +171,8 @@ export default function NewConceptNotePage() {
     }
 
     previousOrganizationRef.current = selectedOrganization;
+  }, [selectedOrganization, form]);
 
-    if (selectedUnit && units.length > 0) {
-      const isValid = units.some((unit) => String(unit.id) === selectedUnit);
-      if (!isValid) {
-        form.setValue("unit", "");
-      }
-    }
-  }, [selectedOrganization, units, selectedUnit, form]);
-  
   const completionItems = [
     title.trim().length > 0,
     Boolean(selectedDocumentType),
@@ -341,7 +334,7 @@ export default function NewConceptNotePage() {
       val1.unit !== val2.unit ||
       JSON.stringify(val1.organization) !== JSON.stringify(val2.organization) ||
       JSON.stringify(val1.strategicObjectives || []) !==
-        JSON.stringify(val2.strategicObjectives || []) ||
+      JSON.stringify(val2.strategicObjectives || []) ||
       val1.file !== val2.file
     );
   };
@@ -490,13 +483,12 @@ export default function NewConceptNotePage() {
               className={`flex items-center gap-2 ${autosaveStatus === "failed" ? "" : "rounded-full border shadow-sm"} bg-background px-3 py-1 text-xs font-medium text-muted-foreground `}
             >
               <span
-                className={`h-2 w-2 rounded-full ${
-                  autosaveStatus === "saving"
+                className={`h-2 w-2 rounded-full ${autosaveStatus === "saving"
                     ? "bg-amber-500 animate-pulse"
                     : autosaveStatus === "saved"
                       ? "bg-emerald-500"
                       : ""
-                }`}
+                  }`}
               />
               {autosaveStatus === "saving" && "Saving..."}
               {autosaveStatus === "saved" && "Saved"}
@@ -717,18 +709,18 @@ export default function NewConceptNotePage() {
 
             <Card className="overflow-hidden">
               <CardHeader className="border-b bg-muted/30">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
-                      <CardTitle className="text-lg">Executive summary</CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        Summarize the purpose, policy problem, and intended
-                        response.
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="w-fit">
-                      {countWords(executiveSummary)} words
-                    </Badge>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1">
+                    <CardTitle className="text-lg">Executive summary</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Summarize the purpose, policy problem, and intended
+                      response.
+                    </p>
                   </div>
+                  <Badge variant="outline" className="w-fit">
+                    {countWords(executiveSummary)} words
+                  </Badge>
+                </div>
               </CardHeader>
               <CardContent className="pt-6">
                 <FormField
@@ -761,9 +753,9 @@ export default function NewConceptNotePage() {
                   }}
                 />
               </CardContent>
-              </Card>
-            
-              <Card className="overflow-hidden">
+            </Card>
+
+            <Card className="overflow-hidden">
               <CardHeader className="border-b bg-muted/30">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1">

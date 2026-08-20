@@ -5,6 +5,7 @@ export interface DashboardOverviewCard {
   label: string;
   value: number;
   assignedCount?: number;
+  actionLabel?: string;
   changePercent: number;
   changeDirection: DashboardChangeDirection;
   changeLabel: string;

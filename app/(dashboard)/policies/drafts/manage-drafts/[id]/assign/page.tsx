@@ -45,15 +45,23 @@ import {
 
 const PAGE_SIZE = 5;
 
-function formatApiError(error: any, fallback: string) {
-  const apiError =
-    error?.response?.data?.error ??
-    error?.response?.data?.message ??
-    error?.response?.data ??
-    error?.errors;
+function formatApiError(error: any, fallback: string): string {
+  const data = error?.response?.data;
 
-  if (apiError?.details) {
-    const detailMessages = Object.entries(apiError.details)
+  if (typeof data?.error?.message === "string" && data.error.message.trim()) {
+    return data.error.message;
+  }
+
+  if (typeof data?.message === "string" && data.message.trim()) {
+    return data.message;
+  }
+
+  if (typeof data?.detail === "string" && data.detail.trim()) {
+    return data.detail;
+  }
+
+  if (data?.error?.details && typeof data.error.details === "object") {
+    const detailMessages = Object.entries(data.error.details)
       .map(([field, messages]) => {
         const formattedField = field
           .replace(/([A-Z])/g, " $1")
@@ -71,23 +79,21 @@ function formatApiError(error: any, fallback: string) {
   }
 
   if (
-    Array.isArray(apiError?.non_field_errors) &&
-    apiError.non_field_errors.length > 0
+    Array.isArray(data?.non_field_errors) &&
+    data.non_field_errors.length > 0
   ) {
-    return apiError.non_field_errors.join("\n");
+    return data.non_field_errors.join("\n");
   }
 
-  if (typeof apiError === "string" && apiError.trim()) {
-    return apiError;
+  if (typeof data === "string" && data.trim()) {
+    return data;
   }
 
-  return (
-    error?.response?.data?.detail ||
-    error?.message ||
-    (error?.message && error.message !== "[object Object]"
-      ? error.message
-      : fallback)
-  );
+  if (error?.message && error.message !== "[object Object]") {
+    return error.message;
+  }
+
+  return fallback;
 }
 
 export default function AssignExpertsPage() {
@@ -213,8 +219,8 @@ export default function AssignExpertsPage() {
   const assignMutation = useAssignDraftReviewers();
 
   const handleSaveAssignments = async () => {
-    if (assignedCount === 0) {
-      toast.error("You must assign at least one expert to review this draft.");
+    if (assignedCount < 2) {
+      toast.error("You must assign at least 2 experts to review this draft.");
       return;
     }
 
@@ -596,12 +602,12 @@ export default function AssignExpertsPage() {
                   </div>
                 ))}
               </div>
-              {assignedCount === 0 && (
-                <div className="text-xs text-red-500 bg-red-50 p-2.5 rounded border border-red-100 flex items-start gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+              {assignedCount < 2 && (
+                <div className="text-xs text-amber-700 bg-amber-50 p-2.5 rounded border border-amber-200 flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
                   <span>
-                    Drafts cannot proceed to the evaluation phase without at
-                    least one assigned expert.
+                    At least 2 expert reviewers must be assigned before saving
+                    assignments for this policy draft.
                   </span>
                 </div>
               )}

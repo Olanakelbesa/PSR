@@ -66,6 +66,7 @@ export const ProposalStatusSchema = z.enum([
   "rejected",
   "contracted",
   "in_progress",
+  "on_progress",
   "completed",
   "terminated",
   "screening_under_review",
@@ -73,6 +74,16 @@ export const ProposalStatusSchema = z.enum([
   "screening_rejected",
   "protocol_stage",
   "funding_recommendation",
+  "funding_recommended",
+  "ready_for_funding",
+  "funded",
+  "funding_rejected",
+  "funding_deferred",
+  "pending_irb_submission",
+  "irb_under_review",
+  "irb_rejected",
+  "irb_resubmitted",
+  "terminal_report_submitted",
 ]);
 
 export const ScreeningStatusSchema = z.enum([

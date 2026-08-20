@@ -136,43 +136,94 @@ const statusConfig: Record<
   draft: { label: "Draft", variant: "secondary", icon: FileText },
   submitted: { label: "Submitted", variant: "default", icon: Clock },
   resubmitted: { label: "Resubmitted", variant: "default", icon: RefreshCw },
-  under_review: { label: "Under Review", variant: "outline", icon: Clock },
-  approved: { label: "Approved", variant: "default", icon: CheckCircle2 },
-  rejected: { label: "Not Accepted", variant: "destructive", icon: XCircle },
-  contracted: { label: "Contracted", variant: "default", icon: CheckCircle2 },
-  in_progress: { label: "In Progress", variant: "outline", icon: Clock },
-  completed: { label: "Completed", variant: "default", icon: CheckCircle2 },
-  terminated: { label: "Terminated", variant: "destructive", icon: XCircle },
-  protocol_stage: {
-    label: "Protocol Stage",
+  screening_under_review: {
+    label: "Under Screening Review",
     variant: "outline",
-    icon: FileText,
+    icon: Clock,
   },
-  funding_recommendation: {
-    label: "Funding Recommendation",
+  under_review: { label: "Under Expert Review", variant: "outline", icon: Clock },
+  screening_approved: {
+    label: "Screening Approved",
     variant: "default",
     icon: CheckCircle2,
+  },
+  ready_for_funding: {
+    label: "Ready for Funding",
+    variant: "default",
+    icon: CheckCircle2,
+  },
+  funded: {
+    label: "Approved for Funding",
+    variant: "default",
+    icon: CheckCircle2,
+  },
+  funding_recommended: {
+    label: "Funding Recommended",
+    variant: "default",
+    icon: CheckCircle2,
+  },
+  funding_recommendation: {
+    label: "Funding Recommended",
+    variant: "default",
+    icon: CheckCircle2,
+  },
+  in_progress: { label: "Project In Progress", variant: "outline", icon: Clock },
+  on_progress: { label: "Project In Progress", variant: "outline", icon: Clock },
+  terminal_report_submitted: {
+    label: "Terminal Report Submitted",
+    variant: "outline",
+    icon: Clock,
+  },
+  completed: { label: "Completed / Registered", variant: "default", icon: CheckCircle2 },
+  contracted: { label: "Contracted", variant: "default", icon: CheckCircle2 },
+  approved: { label: "Approved", variant: "default", icon: CheckCircle2 },
+  pending_irb_submission: {
+    label: "Pending IRB Submission",
+    variant: "outline",
+    icon: Clock,
+  },
+  irb_under_review: {
+    label: "IRB Under Review",
+    variant: "outline",
+    icon: Clock,
+  },
+  irb_rejected: {
+    label: "IRB Rejected",
+    variant: "destructive",
+    icon: XCircle,
+  },
+  irb_resubmitted: {
+    label: "IRB Resubmitted",
+    variant: "outline",
+    icon: RefreshCw,
   },
   revision_requested: {
     label: "Revision Requested",
     variant: "outline",
     icon: Edit,
   },
-  screening_under_review: {
-    label: "Screening",
+  revision_required: {
+    label: "Revision Required",
     variant: "outline",
-    icon: Clock,
-  },
-  screening_approved: {
-    label: "Screening Approved",
-    variant: "default",
-    icon: CheckCircle2,
+    icon: Edit,
   },
   screening_rejected: {
     label: "Screening Not Accepted",
     variant: "destructive",
     icon: XCircle,
   },
+  funding_rejected: {
+    label: "Not Selected for Funding",
+    variant: "destructive",
+    icon: XCircle,
+  },
+  funding_deferred: {
+    label: "Funding Deferred",
+    variant: "outline",
+    icon: Clock,
+  },
+  rejected: { label: "Not Accepted", variant: "destructive", icon: XCircle },
+  terminated: { label: "Terminated", variant: "destructive", icon: XCircle },
 };
 
 // ── Helper Component: Copyable Reference Cell ──────────────────────────────────
@@ -365,6 +416,14 @@ function getColumns(onDelete: (proposal: ProposalRow) => void): ColumnDef<Propos
     {
       accessorKey: "title",
       header: "Proposal Title",
+      filterFn: (row, id, value) => {
+        if (!value) return true;
+        const search = String(value).toLowerCase();
+        const title = String(row.original.title || "").toLowerCase();
+        const refNum = String(row.original.referenceNumber || "").toLowerCase();
+        const org = String(row.original.organization || "").toLowerCase();
+        return title.includes(search) || refNum.includes(search) || org.includes(search);
+      },
       cell: ({ row }) => (
         <div className="max-w-[320px] min-w-[160px] py-1 space-y-1">
           <Link
@@ -430,6 +489,26 @@ function getColumns(onDelete: (proposal: ProposalRow) => void): ColumnDef<Propos
     {
       accessorKey: "status",
       header: "Status",
+      filterFn: (row, id, value) => {
+        if (!value || value === "all") return true;
+        const rowStatus = String(row.getValue(id) || "").toLowerCase();
+        const filterVal = String(value).toLowerCase();
+
+        if (filterVal === "in_progress" || filterVal === "on_progress") {
+          return rowStatus === "in_progress" || rowStatus === "on_progress";
+        }
+        if (filterVal === "funding_recommended" || filterVal === "funding_recommendation") {
+          return rowStatus === "funding_recommended" || rowStatus === "funding_recommendation";
+        }
+        if (filterVal === "revision_requested" || filterVal === "revision_required") {
+          return rowStatus === "revision_requested" || rowStatus === "revision_required";
+        }
+        if (filterVal === "funded" || filterVal === "approved") {
+          return rowStatus === "funded" || rowStatus === "approved";
+        }
+
+        return rowStatus === filterVal;
+      },
       cell: ({ row }) => {
         const config =
           statusConfig[row.original.status] || statusConfig.draft;
@@ -548,7 +627,7 @@ export default function ProposalsPage() {
 
   // ── Stats (prefer API stats, fallback to client-side) ──────────────────────
   const stats = {
-    total: statistics.totalProposals ?? proposals.length,
+    total: statistics.totalProposals ?? statistics.total_proposals ?? proposals.length,
     drafts:
       statistics.drafts ??
       proposals.filter((p) => p.status === "draft").length,
@@ -557,23 +636,46 @@ export default function ProposalsPage() {
       proposals.filter((p) => p.status === "submitted").length,
     underReview:
       statistics.underReview ??
+      statistics.under_review ??
       proposals.filter(
-        (p) => p.status === "screening_under_review",
+        (p) =>
+          p.status === "screening_under_review" ||
+          p.status === "under_review" ||
+          p.status === "pending_irb_submission" ||
+          p.status === "irb_under_review" ||
+          p.status === "irb_resubmitted" ||
+          p.status === "protocol_stage",
       ).length,
     resubmitted:
       statistics.resubmitted ??
       proposals.filter((p) => p.status === "resubmitted").length,
     revisionRequested:
       statistics.revisionRequested ??
+      statistics.revision_requested ??
       proposals.filter(
         (p) =>
           p.status === "screening_rejected" ||
-          p.status === "revision_required",
+          p.status === "revision_required" ||
+          p.status === "revision_requested" ||
+          p.status === "funding_rejected" ||
+          p.status === "irb_rejected" ||
+          p.status === "rejected",
       ).length,
     approved:
       statistics.approved ??
       proposals.filter(
-        (p) => p.status === "screening_approved",
+        (p) =>
+          p.status === "screening_approved" ||
+          p.status === "ready_for_funding" ||
+          p.status === "funded" ||
+          p.status === "funding_recommended" ||
+          p.status === "funding_recommendation" ||
+          p.status === "in_progress" ||
+          p.status === "on_progress" ||
+          p.status === "terminal_report_submitted" ||
+          p.status === "completed" ||
+          p.status === "contracted" ||
+          p.status === "approved",
       ).length,
   };
 
@@ -823,10 +925,42 @@ export default function ProposalsPage() {
         const st = (r.status || "").toLowerCase();
         if (queueFilter === "drafts") return st === "draft";
         if (queueFilter === "submitted") return st === "submitted";
-        if (queueFilter === "under_review") return st === "screening_under_review";
+        if (queueFilter === "under_review") {
+          return (
+            st === "screening_under_review" ||
+            st === "under_review" ||
+            st === "pending_irb_submission" ||
+            st === "irb_under_review" ||
+            st === "irb_resubmitted" ||
+            st === "protocol_stage"
+          );
+        }
         if (queueFilter === "resubmitted") return st === "resubmitted";
-        if (queueFilter === "revision_requested") return st === "screening_rejected" || st === "revision_required";
-        if (queueFilter === "approved") return st === "screening_approved";
+        if (queueFilter === "revision_requested") {
+          return (
+            st === "screening_rejected" ||
+            st === "revision_required" ||
+            st === "revision_requested" ||
+            st === "funding_rejected" ||
+            st === "irb_rejected" ||
+            st === "rejected"
+          );
+        }
+        if (queueFilter === "approved") {
+          return (
+            st === "screening_approved" ||
+            st === "ready_for_funding" ||
+            st === "funded" ||
+            st === "funding_recommended" ||
+            st === "funding_recommendation" ||
+            st === "in_progress" ||
+            st === "on_progress" ||
+            st === "terminal_report_submitted" ||
+            st === "completed" ||
+            st === "contracted" ||
+            st === "approved"
+          );
+        }
         return true;
       });
     }
@@ -834,12 +968,43 @@ export default function ProposalsPage() {
     return list;
   }, [tableData, roleScopeFilter, queueFilter]);
 
-  const statusOptions = Object.entries(statusConfig).map(
-    ([value, { label }]) => ({
-      value,
-      label,
-    }),
-  );
+  // Deduplicated distinct status options for the filter dropdown
+  const statusOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: { value: string; label: string }[] = [];
+
+    // Curated canonical statuses in chronological pipeline order
+    const canonicalOrder = [
+      "draft",
+      "submitted",
+      "resubmitted",
+      "screening_under_review",
+      "under_review",
+      "screening_approved",
+      "ready_for_funding",
+      "funded",
+      "funding_recommended",
+      "in_progress",
+      "terminal_report_submitted",
+      "completed",
+      "pending_irb_submission",
+      "irb_under_review",
+      "revision_requested",
+      "screening_rejected",
+      "funding_rejected",
+      "funding_deferred",
+    ];
+
+    for (const key of canonicalOrder) {
+      const cfg = statusConfig[key];
+      if (cfg && !seen.has(cfg.label)) {
+        seen.add(cfg.label);
+        options.push({ value: key, label: cfg.label });
+      }
+    }
+
+    return options;
+  }, []);
 
   return (
     <PageContainer

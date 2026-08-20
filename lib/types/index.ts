@@ -131,16 +131,32 @@ export interface ReviewCriteria {
 export type ProposalStatus =
   | "draft"
   | "submitted"
+  | "resubmitted"
   | "under_review"
   | "revision_requested"
+  | "revision_required"
   | "approved"
   | "rejected"
   | "contracted"
   | "in_progress"
+  | "on_progress"
   | "completed"
   | "terminated"
+  | "screening_under_review"
+  | "screening_approved"
+  | "screening_rejected"
   | "protocol_stage"
-  | "funding_recommendation";
+  | "funding_recommendation"
+  | "funding_recommended"
+  | "ready_for_funding"
+  | "funded"
+  | "funding_rejected"
+  | "funding_deferred"
+  | "pending_irb_submission"
+  | "irb_under_review"
+  | "irb_rejected"
+  | "irb_resubmitted"
+  | "terminal_report_submitted";
 
 export type CallStatus =
   | "draft"
