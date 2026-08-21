@@ -181,20 +181,20 @@ export default function EditConceptNotePage() {
       (conceptNote as any).strategicObjectives,
     )
       ? (conceptNote as any).strategicObjectives.map((objective: any) =>
-          String(objective.id),
-        )
+        String(objective.id),
+      )
       : Array.isArray((conceptNote as any).strategic_objectives)
         ? (conceptNote as any).strategic_objectives.map((objective: any) =>
-            String(objective.id),
-          )
+          String(objective.id),
+        )
         : [];
 
     form.reset({
       title: String(conceptNote.title ?? ""),
       executiveSummary: String(
         (conceptNote as any).executiveSummary ??
-          conceptNote.overview?.executiveSummary ??
-          "",
+        conceptNote.overview?.executiveSummary ??
+        "",
       ),
       // Preserve numeric id when present; avoid treating 0 as missing
       documentType:
@@ -755,18 +755,18 @@ export default function EditConceptNotePage() {
 
             <Card className="overflow-hidden shadow-sm border-primary/10">
               <CardHeader className="border-b bg-muted/30">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
-                      <CardTitle className="text-lg">Executive summary</CardTitle>
-                      <p className="text-sm text-muted-foreground">
-                        Summarize the purpose, policy problem, and intended
-                        response.
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="w-fit">
-                      {countWords(executiveSummary)} words
-                    </Badge>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1">
+                    <CardTitle className="text-lg">Executive summary</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Summarize the purpose, policy problem, and intended
+                      response.
+                    </p>
                   </div>
+                  <Badge variant="outline" className="w-fit">
+                    {countWords(executiveSummary)} words
+                  </Badge>
+                </div>
               </CardHeader>
               <CardContent className="pt-6">
                 <FormField

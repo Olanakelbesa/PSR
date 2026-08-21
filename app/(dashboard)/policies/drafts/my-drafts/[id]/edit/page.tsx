@@ -25,7 +25,7 @@ import { API_ENDPOINTS } from "@/api/endpoints";
 import { useAuth } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConceptNoteDetail, useConceptNotes } from "@/lib/queries/concept-notes";
-import { usePolicyDraft } from "@/lib/queries/policy-drafts";
+import { usePolicyDraft, invalidatePolicyDraftCaches } from "@/lib/queries/policy-drafts";
 import { toast } from "sonner";
 import { ConceptNoteSearchableSelect } from "@/components/policies/concept-notes/concept-note-searchable-select";
 import { MAX_FILE_SIZE, MAX_FILE_SIZE_MB } from "@/lib/constants";
@@ -326,9 +326,7 @@ export default function EditPolicyDraftPage() {
           makeDraftFormData(selectedConceptId, selectedFile),
           { headers: { "Content-Type": "multipart/form-data" } },
         );
-        queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-        queryClient.invalidateQueries({ queryKey: ["policy-draft", String(id)] });
-        queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(id)] });
+        invalidatePolicyDraftCaches(queryClient, id);
         lastAutosavedFileSignatureRef.current = currentFileSignature;
         toast.success("Draft autosaved after file upload.");
       } catch (error: any) {
@@ -408,9 +406,7 @@ export default function EditPolicyDraftPage() {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", String(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(id)] });
+      invalidatePolicyDraftCaches(queryClient, id);
       toast.success("Policy draft updated successfully");
       router.push(`/policies/drafts/my-drafts/${id}`);
     } catch (error: any) {
@@ -449,12 +445,7 @@ export default function EditPolicyDraftPage() {
       }
 
       // Invalidate caches so UI reflects backend state after submit/resubmit
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", id] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      if (canSubmitDraft) {
-        queryClient.invalidateQueries({ queryKey: ["concept-notes"] });
-      }
+      invalidatePolicyDraftCaches(queryClient, id);
 
       toast.success(
         canSubmitDraft

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/axios";
 import { API_ENDPOINTS } from "@/api/endpoints";
+import { invalidateConceptNoteCaches } from "@/lib/queries/concept-notes";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface UserSelectorItem {
@@ -64,14 +65,7 @@ export function useAssignReviewer() {
       return data;
     },
     onSuccess: (_data, { conceptNoteId }) => {
-      // Invalidate both the manage list and the specific note detail
-      queryClient.invalidateQueries({ queryKey: ["concept-notes-manage"] });
-      queryClient.invalidateQueries({
-        queryKey: ["concept-note-manage-detail", String(conceptNoteId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["concept-notes-assigned-reviewers", String(conceptNoteId)],
-      });
+      invalidateConceptNoteCaches(queryClient, conceptNoteId);
     },
   });
 }

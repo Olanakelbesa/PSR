@@ -73,8 +73,8 @@ export function DraftTabs({
         ? draft.draftFile
         : draft.documentUrl ?? ""
       : draft.documentUrl ??
-          (typeof draft.draftFile === "string" ? draft.draftFile : draft.url) ??
-          "",
+      (typeof draft.draftFile === "string" ? draft.draftFile : draft.url) ??
+      "",
   ) ?? "";
 
   const documentFileName =
@@ -109,23 +109,23 @@ export function DraftTabs({
             },
             ...(!isRepository && isFeedbackVisible
               ? [
-                  {
-                    value: "feedback",
-                    label: "Expert Feedback",
-                    icon: ClipboardCheck,
-                    badge: draft.reviews?.length > 0 ? draft.reviews.length : undefined,
-                  },
-                ]
+                {
+                  value: "feedback",
+                  label: "Expert Feedback",
+                  icon: ClipboardCheck,
+                  badge: draft.reviews?.length > 0 ? draft.reviews.length : undefined,
+                },
+              ]
               : []),
             ...(isRepository
               ? [
-                  {
-                    value: "reader-feedback",
-                    label: "Feedback",
-                    icon: MessageSquare,
-                    badge: publicFeedbacks?.length > 0 ? publicFeedbacks.length : undefined,
-                  },
-                ]
+                {
+                  value: "reader-feedback",
+                  label: "Feedback",
+                  icon: MessageSquare,
+                  badge: publicFeedbacks?.length > 0 ? publicFeedbacks.length : undefined,
+                },
+              ]
               : []),
             {
               value: "versions",
@@ -193,10 +193,10 @@ export function DraftTabs({
             <CardHeader className="border-b bg-muted/30 pb-3 flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                Public Feedback & Comments ({publicFeedbacks.length})
+                Users Feedback & Comments ({publicFeedbacks.length})
               </CardTitle>
               <Badge variant="outline" className="text-[10px] font-semibold">
-                Public Feedback
+                Users Feedback
               </Badge>
             </CardHeader>
             <CardContent className="p-6">
@@ -207,7 +207,7 @@ export function DraftTabs({
                 </div>
               ) : publicFeedbacks.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
-                  No public feedback submitted for this policy document yet.
+                  No user feedback submitted for this policy document yet.
                 </div>
               ) : (
                 <div className="space-y-3">

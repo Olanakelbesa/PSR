@@ -18,15 +18,32 @@ import {
 } from "@/api/services/concept-notes.service";
 import { invalidateDashboardAnalytics } from "@/lib/queries/dashboard";
 
-function invalidateConceptNoteCaches(
+export function invalidateConceptNoteCaches(
   queryClient: QueryClient,
   id?: string | number,
 ) {
   queryClient.invalidateQueries({ queryKey: ["concept-notes"] });
-  if (id !== undefined) {
-    queryClient.invalidateQueries({ queryKey: ["concept-note-detail", id] });
+  queryClient.invalidateQueries({ queryKey: ["concept-notes-manage"] });
+  queryClient.invalidateQueries({ queryKey: ["my-reviews"] });
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
+
+  if (id !== undefined && id !== null && id !== "") {
+    const sId = String(id);
+    const nId = Number(id);
+    queryClient.invalidateQueries({ queryKey: ["concept-note-detail", sId] });
+    queryClient.invalidateQueries({ queryKey: ["concept-note-detail", nId] });
     queryClient.invalidateQueries({
-      queryKey: ["concept-note-manage-detail", id],
+      queryKey: ["concept-note-manage-detail", sId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["concept-note-manage-detail", nId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["concept-notes-assigned-reviewers", sId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["my-review-detail", sId],
     });
   }
   void invalidateDashboardAnalytics(queryClient);
@@ -137,6 +154,7 @@ export function useConceptNotes(
       };
     },
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
   });
 }
 
@@ -169,6 +187,7 @@ export function useManageConceptNotes(
       };
     },
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
   });
 }
 

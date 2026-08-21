@@ -484,10 +484,10 @@ export default function NewConceptNotePage() {
             >
               <span
                 className={`h-2 w-2 rounded-full ${autosaveStatus === "saving"
-                    ? "bg-amber-500 animate-pulse"
-                    : autosaveStatus === "saved"
-                      ? "bg-emerald-500"
-                      : ""
+                  ? "bg-amber-500 animate-pulse"
+                  : autosaveStatus === "saved"
+                    ? "bg-emerald-500"
+                    : ""
                   }`}
               />
               {autosaveStatus === "saving" && "Saving..."}

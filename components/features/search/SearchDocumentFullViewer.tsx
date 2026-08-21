@@ -1247,7 +1247,7 @@ export function SearchDocumentFullViewer({ document, onClose }: SearchDocumentFu
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                        Public Feedback ({feedbacksList.length})
+                        Users Feedback ({feedbacksList.length})
                       </h3>
                     </div>
 

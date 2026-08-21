@@ -1269,10 +1269,10 @@ export default function ResearchRepositoryDetailPage() {
             <CardHeader className="pb-3 border-b bg-slate-50/50 dark:bg-slate-900/30 flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base font-bold flex items-center gap-2 text-foreground">
                 <MessageSquare className="h-4.5 w-4.5 text-primary" />
-                Public Feedback & Comments ({feedbackList.length})
+                Users Feedback & Comments ({feedbackList.length})
               </CardTitle>
               <Badge variant="outline" className="text-[10px] font-semibold">
-                Public Feedback
+                Users Feedback
               </Badge>
             </CardHeader>
             <CardContent className="pt-6 space-y-4 p-6 md:p-8">
@@ -1283,7 +1283,7 @@ export default function ResearchRepositoryDetailPage() {
                 </div>
               ) : feedbackList.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-6">
-                  No public feedback submitted for this research output yet.
+                  No users feedback submitted for this research output yet.
                 </div>
               ) : (
                 <div className="space-y-4">

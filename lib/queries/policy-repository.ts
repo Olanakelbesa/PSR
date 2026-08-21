@@ -89,6 +89,7 @@ export function usePolicyRepository(filters: PolicyRepositoryFilters = {}) {
       return response;
     },
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
   });
 }
 
@@ -431,6 +432,7 @@ export function useRegisterPolicy() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
       queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
+      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
       queryClient.invalidateQueries({ queryKey: ["policy-draft", String(variables.source_draft_id)] });
       queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(variables.source_draft_id)] });
       queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
@@ -448,6 +450,7 @@ export function useDeleteRegisteredPolicy() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
       queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
+      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
       queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
       queryClient.removeQueries({
         queryKey: ["policy-repository-detail", String(id)],

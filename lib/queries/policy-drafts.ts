@@ -1,4 +1,10 @@
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import api from "@/lib/axios";
 import { API_ENDPOINTS } from "@/api/endpoints";
 import { invalidateDashboardAnalytics } from "@/lib/queries/dashboard";
@@ -84,6 +90,34 @@ function normalizePolicyDraftListResponse(payload: any): PolicyDraftItem[] {
   return list as PolicyDraftItem[];
 }
 
+export function invalidatePolicyDraftCaches(
+  queryClient: QueryClient,
+  draftId?: string | number,
+) {
+  // Invalidate all draft collection lists
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
+  queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-reviews"] });
+  queryClient.invalidateQueries({ queryKey: ["concept-notes"] });
+  queryClient.invalidateQueries({ queryKey: ["concept-notes-manage"] });
+
+  if (draftId !== undefined && draftId !== null && draftId !== "") {
+    const sId = String(draftId);
+    const nId = Number(draftId);
+    queryClient.invalidateQueries({ queryKey: ["policy-draft", sId] });
+    queryClient.invalidateQueries({ queryKey: ["policy-draft", nId] });
+    queryClient.invalidateQueries({ queryKey: ["policy-draft-manage", sId] });
+    queryClient.invalidateQueries({ queryKey: ["policy-draft-manage", nId] });
+    queryClient.invalidateQueries({ queryKey: ["policy-draft-my-review", sId] });
+    queryClient.invalidateQueries({
+      queryKey: ["policy-drafts-assigned-reviewers", sId],
+    });
+  }
+
+  void invalidateDashboardAnalytics(queryClient);
+}
+
 export function usePolicyDrafts(
   filters?: PolicyDraftFilters,
   backendToken?: string | null,
@@ -107,6 +141,7 @@ export function usePolicyDrafts(
       });
       return normalizePolicyDraftListResponse(data);
     },
+    refetchOnMount: "always",
   });
 }
 
@@ -152,6 +187,7 @@ export function usePolicyDraftsManage(filters?: PolicyDraftFilters) {
       return data as PolicyDraftResponse;
     },
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
   });
 }
 
@@ -162,6 +198,7 @@ export function useMyPolicyDrafts() {
       const { data } = await api.get(API_ENDPOINTS.POLICY_DRAFTS.LIST);
       return data as PolicyDraftResponse;
     },
+    refetchOnMount: "always",
   });
 }
 
@@ -234,17 +271,7 @@ export function useAssignDraftReviewers() {
       return data;
     },
     onSuccess: (_data, { draftId }) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-drafts-assigned-reviewers", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", Number(draftId)],
-      });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, draftId);
     },
   });
 }
@@ -269,26 +296,7 @@ export function useAssignPSRDecision() {
       return data;
     },
     onSuccess: (_data, { draftId }) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", Number(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", Number(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", Number(draftId)],
-      });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, draftId);
     },
   });
 }
@@ -311,20 +319,8 @@ export function useSendToRepository() {
       return data;
     },
     onSuccess: (_data, { draftId }) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-manage", Number(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", String(draftId)],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft", Number(draftId)],
-      });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, draftId);
+      queryClient.invalidateQueries({ queryKey: ["policy-repository"] });
     },
   });
 }
@@ -347,6 +343,7 @@ export function usePolicyDraftsMyReviews(filters?: PolicyDraftFilters) {
       return data as PolicyDraftResponse;
     },
     placeholderData: keepPreviousData,
+    refetchOnMount: "always",
   });
 }
 
@@ -395,10 +392,9 @@ export function useCreatePolicyDraft() {
       );
       return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
-      void invalidateDashboardAnalytics(queryClient);
+    onSuccess: (data) => {
+      const createdId = data?.data?.id ?? data?.id;
+      invalidatePolicyDraftCaches(queryClient, createdId);
     },
   });
 }
@@ -423,11 +419,7 @@ export function useUpdatePolicyDraft() {
       return data;
     },
     onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", String(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, id);
     },
   });
 }
@@ -440,13 +432,7 @@ export function useSubmitPolicyDraft() {
       return data;
     },
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", String(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["concept-notes"] });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, id);
     },
   });
 }
@@ -459,12 +445,7 @@ export function useResubmitPolicyDraft() {
       return data;
     },
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", String(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-draft", Number(id)] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-drafts"] });
-      void invalidateDashboardAnalytics(queryClient);
+      invalidatePolicyDraftCaches(queryClient, id);
     },
   });
 }
@@ -492,15 +473,11 @@ export function useSubmitPolicyDraftChecklistReview() {
       return data;
     },
     onSuccess: (_, { id, versionId }) => {
-      queryClient.invalidateQueries({
-        queryKey: ["policy-draft-my-review", String(id)],
-      });
+      invalidatePolicyDraftCaches(queryClient, id);
       queryClient.invalidateQueries({
         queryKey: ["policy-draft-checklist", String(id), String(versionId)],
       });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-my-reviews"] });
-      queryClient.invalidateQueries({ queryKey: ["policy-drafts-manage"] });
-      void invalidateDashboardAnalytics(queryClient);
     },
   });
 }
+

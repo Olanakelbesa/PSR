@@ -536,7 +536,7 @@ export default function RegisteredPolicyDetailPage() {
                   className="data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-xs rounded-xl h-10 px-4 font-semibold text-xs text-muted-foreground hover:text-foreground transition-all duration-200 border border-transparent data-[state=active]:border-border/60 gap-2 cursor-pointer"
                 >
                   <MessageSquare className="h-4 w-4 shrink-0" />
-                  <span>Public Feedback</span>
+                  <span>Users Feedback</span>
                   {feedbacks.length > 0 && (
                     <Badge
                       variant="secondary"
@@ -704,10 +704,10 @@ export default function RegisteredPolicyDetailPage() {
                 <CardHeader className="py-3.5 px-5 border-b bg-muted/30 flex flex-row items-center justify-between space-y-0">
                   <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                     <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                    Public Feedback & Comments ({feedbacks.length})
+                    Users Feedback & Comments ({feedbacks.length})
                   </CardTitle>
                   <Badge variant="outline" className="text-[10px] font-semibold">
-                    Public Feedback
+                    Users Feedback
                   </Badge>
                 </CardHeader>
                 <CardContent className="p-6">
@@ -718,7 +718,7 @@ export default function RegisteredPolicyDetailPage() {
                     </div>
                   ) : feedbacks.length === 0 ? (
                     <div className="py-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl p-4">
-                      No public feedback submitted for this policy document yet.
+                      No user feedback submitted for this policy document yet.
                     </div>
                   ) : (
                     <div className="space-y-3">
