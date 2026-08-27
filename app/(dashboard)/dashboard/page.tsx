@@ -17,8 +17,6 @@ import {
   FlaskConical,
   RefreshCcw,
   ShieldCheck,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import {
   Area,
@@ -51,7 +49,6 @@ import { cn } from "@/lib/utils";
 import type {
   DashboardActivity,
   DashboardAnalytics,
-  DashboardChangeDirection,
   DashboardResearchGrant,
   DashboardOverviewCard,
   DashboardStage,
@@ -302,11 +299,6 @@ function formatDate(value?: string) {
   });
 }
 
-function getChangeClass(direction: DashboardChangeDirection) {
-  if (direction === "down") return "text-red-500";
-  if (direction === "flat") return "text-slate-500";
-  return "text-emerald-500";
-}
 
 function getGrantUrgencyClass(grant: DashboardResearchGrant) {
   if (grant.urgency === "urgent" || grant.daysLeft <= 3) {
@@ -398,8 +390,6 @@ function StatCard({ stat, canAccess }: { stat: DashboardOverviewCard; canAccess:
     iconColor: "text-slate-500",
     glowColor: "shadow-slate-500/5",
   };
-  const isDown = stat.changeDirection === "down";
-  const TrendIcon = isDown ? TrendingDown : TrendingUp;
   const href = CARD_ROUTES[stat.key];
   const assignedCount = stat.assignedCount ?? 0;
 
@@ -443,21 +433,6 @@ function StatCard({ stat, canAccess }: { stat: DashboardOverviewCard; canAccess:
           <p className="text-3xl font-black tracking-tight text-foreground">
             {stat.value.toLocaleString()}
           </p>
-          <div className="mt-3 flex items-center gap-1.5">
-            <div className={cn(
-              "flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-              isDown ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-            )}>
-              <TrendIcon className="h-3 w-3" />
-              <span>
-                {isDown ? "-" : "+"}
-                {Math.abs(stat.changePercent)}%
-              </span>
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-              {stat.changeLabel}
-            </span>
-          </div>
         </div>
         {assignedCount > 0 && (
           <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-950/30">
@@ -502,10 +477,6 @@ function ResubmittedSplitCard({
   canAccessCn: boolean;
   canAccessDraft: boolean;
 }) {
-  const cnIsDown = conceptNoteCard.changeDirection === "down";
-  const drIsDown = draftCard.changeDirection === "down";
-  const CNTrendIcon = cnIsDown ? TrendingDown : TrendingUp;
-  const DRTrendIcon = drIsDown ? TrendingDown : TrendingUp;
   const cnAssigned = conceptNoteCard.assignedCount ?? 0;
   const drAssigned = draftCard.assignedCount ?? 0;
 
@@ -531,15 +502,6 @@ function ResubmittedSplitCard({
                 <p className="mt-2 text-3xl font-black tracking-tight text-foreground">
                   {conceptNoteCard.value.toLocaleString()}
                 </p>
-                <div className="mt-2.5">
-                  <span className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                    cnIsDown ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  )}>
-                    <CNTrendIcon className="h-3 w-3" />
-                    <span>{cnIsDown ? "-" : "+"}{Math.abs(conceptNoteCard.changePercent)}%</span>
-                  </span>
-                </div>
                 {cnAssigned > 0 && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 dark:border-amber-800 dark:bg-amber-950/30">
                     <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -562,15 +524,6 @@ function ResubmittedSplitCard({
                 <p className="mt-2 text-3xl font-black tracking-tight text-foreground">
                   {conceptNoteCard.value.toLocaleString()}
                 </p>
-                <div className="mt-2.5">
-                  <span className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                    cnIsDown ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  )}>
-                    <CNTrendIcon className="h-3 w-3" />
-                    <span>{cnIsDown ? "-" : "+"}{Math.abs(conceptNoteCard.changePercent)}%</span>
-                  </span>
-                </div>
                 {cnAssigned > 0 && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 dark:border-amber-800 dark:bg-amber-950/30">
                     <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -601,15 +554,6 @@ function ResubmittedSplitCard({
                 <p className="mt-2 text-3xl font-black tracking-tight text-foreground">
                   {draftCard.value.toLocaleString()}
                 </p>
-                <div className="mt-2.5">
-                  <span className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                    drIsDown ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  )}>
-                    <DRTrendIcon className="h-3 w-3" />
-                    <span>{drIsDown ? "-" : "+"}{Math.abs(draftCard.changePercent)}%</span>
-                  </span>
-                </div>
                 {drAssigned > 0 && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 dark:border-amber-800 dark:bg-amber-950/30">
                     <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -632,15 +576,6 @@ function ResubmittedSplitCard({
                 <p className="mt-2 text-3xl font-black tracking-tight text-foreground">
                   {draftCard.value.toLocaleString()}
                 </p>
-                <div className="mt-2.5">
-                  <span className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                    drIsDown ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  )}>
-                    <DRTrendIcon className="h-3 w-3" />
-                    <span>{drIsDown ? "-" : "+"}{Math.abs(draftCard.changePercent)}%</span>
-                  </span>
-                </div>
                 {drAssigned > 0 && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 dark:border-amber-800 dark:bg-amber-950/30">
                     <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
