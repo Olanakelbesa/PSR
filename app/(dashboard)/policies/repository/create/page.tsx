@@ -38,6 +38,7 @@ import {
 import { PageContainer } from "@/components/layout";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { usePolicyDraftsManage } from "@/lib/queries/policy-drafts";
 import { useRegisterPolicy } from "@/lib/queries/policy-repository";
 import { useIssueTypes, useClassifications } from "@/hooks/useReference";
@@ -196,41 +197,45 @@ export default function CreateRepositoryEntryPage() {
                   Select Approved Draft{" "}
                   <span className="text-destructive">*</span>
                 </Label>
-                <Select
+                <SearchableSelect
                   value={form.sourceDraft}
                   onValueChange={handleDraftSelect}
-                >
-                  <SelectTrigger
-                    id="draft"
-                    className="h-11 shadow-sm focus:ring-primary/20"
-                  >
-                    <SelectValue
-                      placeholder={
-                        isLoadingDrafts
-                          ? "Loading approved drafts..."
-                          : "Choose an approved policy draft..."
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {approvedDrafts.length > 0 ? (
-                      approvedDrafts.map((draft) => (
-                        <SelectItem key={draft.id} value={String(draft.id)}>
-                          <div className="flex flex-col py-1 text-left">
-                            <span className="font-bold">{draft.title}</span>
-                            <span className="text-[10px] text-muted-foreground uppercase">
-                              ID: {draft.id} · {draft.docType?.name || "Draft"}
-                            </span>
-                          </div>
-                        </SelectItem>
-                      ))
-                    ) : (
-                      <div className="p-4 text-center text-xs text-muted-foreground">
-                        No approved drafts found in the system.
+                  options={approvedDrafts}
+                  getOptionValue={(draft) => String(draft.id)}
+                  getOptionLabel={(draft) => draft.title}
+                  placeholder={
+                    isLoadingDrafts
+                      ? "Loading approved drafts..."
+                      : "Choose an approved policy draft..."
+                  }
+                  searchPlaceholder="Search approved drafts by title or ID..."
+                  emptyMessage="No approved drafts found in the system."
+                  noResultsMessage="No matching approved drafts found."
+                  triggerClassName="h-11 shadow-sm focus:ring-primary/20"
+                  renderOption={(draft, isSelected) => (
+                    <div className="flex items-start justify-between w-full gap-2 py-1">
+                      <div className="flex flex-col text-left min-w-0 flex-1">
+                        <span className="font-semibold text-foreground text-sm leading-snug">{draft.title}</span>
+                        <span className="text-[10px] text-muted-foreground uppercase tracking-tight mt-0.5">
+                          ID: {draft.id} · {draft.docType?.name || "Draft"}
+                        </span>
                       </div>
-                    )}
-                  </SelectContent>
-                </Select>
+                      {isSelected && (
+                        <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      )}
+                    </div>
+                  )}
+                  renderTriggerValue={(selectedDraft) =>
+                    selectedDraft ? (
+                      <div className="flex flex-col text-left py-0.5">
+                        <span className="font-bold text-foreground text-xs sm:text-sm truncate">{selectedDraft.title}</span>
+                        <span className="text-[10px] text-muted-foreground uppercase">
+                          ID: {selectedDraft.id} · {selectedDraft.docType?.name || "Draft"}
+                        </span>
+                      </div>
+                    ) : null
+                  }
+                />
               </div>
 
               {form.title && (
@@ -284,38 +289,34 @@ export default function CreateRepositoryEntryPage() {
                     Issue Type{" "}
                     <span className="text-destructive">*</span>
                   </Label>
-                  <Select
+                  <SearchableSelect
                     value={form.issueType}
                     onValueChange={(value) => {
                       set("issueType", value);
                       set("classification", "");
                     }}
-                  >
-                    <SelectTrigger
-                      id="issueType"
-                      className="h-11 shadow-sm focus:ring-primary/20"
-                    >
-                      <SelectValue placeholder="Select issue type..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {issueTypes.length > 0 ? (
-                        issueTypes.map((it) => (
-                          <SelectItem key={it.id} value={String(it.id)}>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold">{it.name}</span>
-                              <span className="text-[10px] text-muted-foreground uppercase">
-                                ({it.acronym})
-                              </span>
-                            </div>
-                          </SelectItem>
-                        ))
-                      ) : (
-                        <div className="p-4 text-center text-xs text-muted-foreground">
-                          No issue types found.
+                    options={issueTypes}
+                    getOptionValue={(it) => String(it.id)}
+                    getOptionLabel={(it) => `${it.name} (${it.acronym})`}
+                    placeholder="Select issue type..."
+                    searchPlaceholder="Search issue types..."
+                    emptyMessage="No issue types found."
+                    noResultsMessage="No matching issue types."
+                    triggerClassName="h-11 shadow-sm focus:ring-primary/20"
+                    renderOption={(it, isSelected) => (
+                      <div className="flex items-center justify-between w-full gap-2 py-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">{it.name}</span>
+                          <span className="text-[10px] text-muted-foreground uppercase">
+                            ({it.acronym})
+                          </span>
                         </div>
-                      )}
-                    </SelectContent>
-                  </Select>
+                        {isSelected && (
+                          <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                        )}
+                      </div>
+                    )}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -323,44 +324,40 @@ export default function CreateRepositoryEntryPage() {
                     Classification{" "}
                     <span className="text-destructive">*</span>
                   </Label>
-                  <Select
+                  <SearchableSelect
                     value={form.classification}
                     onValueChange={(value) => set("classification", value)}
                     disabled={!form.issueType}
-                  >
-                    <SelectTrigger
-                      id="classification"
-                      className="h-11 shadow-sm focus:ring-primary/20"
-                    >
-                      <SelectValue
-                        placeholder={
-                          form.issueType
-                            ? "Select classification..."
-                            : "Select issue type first"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {classifications.length > 0 ? (
-                        classifications.map((c) => (
-                          <SelectItem key={c.id} value={String(c.id)}>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold">{c.name}</span>
-                              <span className="text-[10px] text-muted-foreground uppercase">
-                                ({c.code})
-                              </span>
-                            </div>
-                          </SelectItem>
-                        ))
-                      ) : (
-                        <div className="p-4 text-center text-xs text-muted-foreground">
-                          {form.issueType
-                            ? "No classifications for this issue type."
-                            : "Select an issue type first."}
+                    options={classifications}
+                    getOptionValue={(c) => String(c.id)}
+                    getOptionLabel={(c) => `${c.name} (${c.code})`}
+                    placeholder={
+                      form.issueType
+                        ? "Select classification..."
+                        : "Select issue type first"
+                    }
+                    searchPlaceholder="Search classifications..."
+                    emptyMessage={
+                      form.issueType
+                        ? "No classifications for this issue type."
+                        : "Select an issue type first."
+                    }
+                    noResultsMessage="No matching classifications."
+                    triggerClassName="h-11 shadow-sm focus:ring-primary/20"
+                    renderOption={(c, isSelected) => (
+                      <div className="flex items-center justify-between w-full gap-2 py-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">{c.name}</span>
+                          <span className="text-[10px] text-muted-foreground uppercase">
+                            ({c.code})
+                          </span>
                         </div>
-                      )}
-                    </SelectContent>
-                  </Select>
+                        {isSelected && (
+                          <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                        )}
+                      </div>
+                    )}
+                  />
                 </div>
               </div>
             </CardContent>
