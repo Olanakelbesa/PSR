@@ -80,6 +80,7 @@ export default function CreateRepositoryEntryPage() {
 
   const { data: approvedDraftsResponse, isLoading: isLoadingDrafts } = usePolicyDraftsManage({
     current_status: "psr_approved",
+    limit: 100,
   });
 
   const approvedDrafts = approvedDraftsResponse?.data || [];
