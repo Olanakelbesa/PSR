@@ -596,7 +596,6 @@ export default function NewConceptNotePage() {
                           <SelectContent>
                             <SelectItem value="new">New Policy</SelectItem>
                             <SelectItem value="revision">Revision</SelectItem>
-                            <SelectItem value="old">Old Policy</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormDescription>
