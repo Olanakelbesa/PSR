@@ -137,7 +137,7 @@ export function StrategicObjectivesField() {
         <FormItem className="space-y-2">
           <div className="flex items-center justify-between">
             <FormLabel className="text-sm font-semibold">
-              Strategic Objectives
+              Strategic Objectives <span className="text-destructive">*</span>
             </FormLabel>
             {selectedStrategicObjectives.length > 0 && (
               <Button

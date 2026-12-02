@@ -196,19 +196,29 @@ export type UserFormData = z.infer<typeof userSchema>;
 export const conceptNoteSchema = z.object({
   title: z
     .string()
+    .trim()
     .min(1, "Title is required")
     .max(500, "Title must be less than 500 characters"),
-  executiveSummary: z.string().min(1, "Executive summary is required"),
-  documentType: z.number().min(1, "Document type is required"),
-  organization: z.string().min(1, "Select an organization"),
-  unit: z.string().optional(),
-  strategicObjectives: z.array(z.string()).optional(),
+  executiveSummary: z.string().trim().min(1, "Executive summary is required"),
+  documentType: z
+    .number({
+      required_error: "Document type is required",
+      invalid_type_error: "Document type is required",
+    })
+    .min(1, "Document type is required"),
+  organization: z.string().trim().min(1, "Select an organization"),
+  unit: z.string().trim().min(1, "Select a unit / department"),
+  strategicObjectives: z
+    .array(z.string())
+    .min(1, "Select at least one strategic objective"),
   // thematicAreas removed from concept notes
   file: z
     .any()
     .refine(
-      (file) => !file || typeof file === "string" || file instanceof File,
-      "File must be a valid file object"
+      (file) =>
+        file instanceof File ||
+        (typeof file === "string" && file.trim().length > 0),
+      "Concept note document is required"
     )
     .refine(
       (file) =>
@@ -223,9 +233,7 @@ export const conceptNoteSchema = z.object({
         typeof file === "string" ||
         (file instanceof File && isConceptNoteAllowedAttachment(file)),
       "Only PDF and Word (.doc, .docx) files are allowed",
-    )
-    .optional()
-    .nullable(),
+    ),
   documentCategory: z.enum(["new", "revision"], {
     errorMap: () => ({
       message: "Document category must be either new or revision",

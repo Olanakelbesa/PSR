@@ -178,6 +178,7 @@ export default function NewConceptNotePage() {
     Boolean(selectedDocumentType),
     Boolean(selectedDocumentCategory),
     Boolean(selectedOrganization),
+    Boolean(selectedUnit),
     selectedStrategicObjectives.length > 0,
     countWords(executiveSummary) > 0,
     Boolean(selectedFile),
@@ -222,41 +223,40 @@ export default function NewConceptNotePage() {
     return null;
   };
 
-  const buildRequestPayload = (values: any) => {
+  const buildRequestPayload = (values: ConceptNoteFormData) => {
     if (!isReferenceDataReady) {
       throw new Error("Reference data is still loading. Please try again in a moment.");
     }
 
-    const isFileUpload = values.file instanceof File;
+    const trimmedTitle = values.title.trim();
+    const trimmedSummary = values.executiveSummary.trim();
+    if (!trimmedTitle || !trimmedSummary) {
+      throw new Error("Title and executive summary are required.");
+    }
+
     const rawStrategicObjectives: Array<string | number> = Array.isArray(
       values.strategicObjectives,
     )
       ? (values.strategicObjectives as Array<string | number>)
       : [];
-    const strategicObjectiveIds: number[] = rawStrategicObjectives.map(
-      (objectiveId) => String(objectiveId),
-    ).map((objectiveId) => Number(objectiveId));
-
-    // Resolve fallback IDs from loaded reference data to guarantee they exist in the DB
-    const fallbackDocType = documentTypes[0]?.id;
-    const fallbackOrg = organizations[0]?.id;
+    const strategicObjectiveIds: number[] = rawStrategicObjectives
+      .map((objectiveId) => Number(objectiveId))
+      .filter((id) => !Number.isNaN(id) && id > 0);
 
     const parsedDocType = Number(values.documentType);
     const docTypeVal =
-      isNaN(parsedDocType) || parsedDocType <= 0
-        ? fallbackDocType
-        : parsedDocType;
+      !Number.isNaN(parsedDocType) && parsedDocType > 0 ? parsedDocType : null;
 
     const parsedOrg = values.organization ? Number(values.organization) : NaN;
     const orgVal =
-      Number.isNaN(parsedOrg) || parsedOrg <= 0 ? fallbackOrg : parsedOrg;
+      !Number.isNaN(parsedOrg) && parsedOrg > 0 ? parsedOrg : null;
 
     const parsedUnit = values.unit ? Number(values.unit) : NaN;
     const unitVal =
       !Number.isNaN(parsedUnit) && parsedUnit > 0 ? parsedUnit : null;
 
-    if (!docTypeVal || !orgVal) {
-      throw new Error("Please select a valid document type and organization before saving.");
+    if (!docTypeVal || !orgVal || !unitVal || strategicObjectiveIds.length === 0) {
+      throw new Error("Please complete all required fields before saving.");
     }
 
     // Thematic areas removed — do not include them in payload
@@ -267,39 +267,30 @@ export default function NewConceptNotePage() {
 
     if (shouldUploadFile) {
       const formData = new FormData();
-      formData.append("title", values.title || "Untitled Draft");
+      formData.append("title", trimmedTitle);
       formData.append("doc_type", docTypeVal.toString());
-      formData.append(
-        "executive_summary",
-        values.executiveSummary || "No summary provided.",
-      );
+      formData.append("executive_summary", trimmedSummary);
       formData.append("organization", orgVal.toString());
-      formData.append("document_category", values.documentCategory || "new");
-      if (unitVal) {
-        formData.append("unit", String(unitVal));
-      }
+      formData.append("document_category", values.documentCategory);
+      formData.append("unit", String(unitVal));
 
       for (const objectiveId of strategicObjectiveIds) {
         formData.append("strategic_objective_ids", String(objectiveId));
       }
 
-      if (values.file) {
-        formData.append("file", values.file);
-      }
+      formData.append("file", values.file);
 
       return formData;
     } else {
       const payload: Record<string, any> = {
-        title: values.title || "Untitled Draft",
+        title: trimmedTitle,
         doc_type: docTypeVal,
-        executive_summary: values.executiveSummary || "No summary provided.",
+        executive_summary: trimmedSummary,
         organization: orgVal,
-        document_category: values.documentCategory || "new",
+        unit: unitVal,
+        document_category: values.documentCategory,
         strategic_objective_ids: strategicObjectiveIds,
       };
-      if (unitVal) {
-        payload.unit = unitVal;
-      }
 
       return payload;
     }
@@ -356,6 +347,9 @@ export default function NewConceptNotePage() {
       if (isSavingInProgressRef.current) return;
 
       if (!isReferenceDataReady) return;
+
+      // Never autosave an incomplete or untitled concept note
+      if (!conceptNoteSchema.safeParse(values).success) return;
 
       isSavingInProgressRef.current = true;
       setAutosaveStatus("saving");
@@ -456,19 +450,9 @@ export default function NewConceptNotePage() {
     }
   }
 
-  const onInvalid = (errors: any) => {
-    console.error("Form validation errors:", errors);
-    toast.error("Form validation failed. Please check all fields.");
-
-    Object.keys(errors).forEach((key) => {
-      const fieldError = errors[key];
-      if (fieldError?.message) {
-        toast.error(`${key}: ${fieldError.message}`);
-      } else if (Array.isArray(fieldError)) {
-        fieldError.forEach((err: any) => {
-          if (err?.message) toast.error(`${key}: ${err.message}`);
-        });
-      }
+  const onInvalid = () => {
+    toast.error("Please complete all required fields before continuing.", {
+      id: "concept-note-validation",
     });
   };
 
@@ -525,7 +509,9 @@ export default function NewConceptNotePage() {
                   render={({ field }) => (
                     <FormItem>
                       <div className="flex items-center justify-between gap-3">
-                        <FormLabel>Title</FormLabel>
+                        <FormLabel>
+                          Title <span className="text-destructive">*</span>
+                        </FormLabel>
                         <span className="text-xs text-muted-foreground">
                           {field.value?.length || 0}/{MAX_TITLE_LENGTH}
                         </span>
@@ -552,7 +538,9 @@ export default function NewConceptNotePage() {
                     name="documentType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Document Type</FormLabel>
+                        <FormLabel>
+                          Document Type <span className="text-destructive">*</span>
+                        </FormLabel>
                         <Select
                           onValueChange={(val) => field.onChange(Number(val))}
                           value={field.value ? String(field.value) : undefined}
@@ -583,7 +571,9 @@ export default function NewConceptNotePage() {
                     name="documentCategory"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Document Category</FormLabel>
+                        <FormLabel>
+                          Document Category <span className="text-destructive">*</span>
+                        </FormLabel>
                         <Select
                           onValueChange={field.onChange}
                           defaultValue={field.value}
@@ -630,7 +620,9 @@ export default function NewConceptNotePage() {
                   name="organization"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Organization</FormLabel>
+                      <FormLabel>
+                        Organization <span className="text-destructive">*</span>
+                      </FormLabel>
                       <Select
                         value={field.value || ""}
                         onValueChange={(value) => {
@@ -665,7 +657,9 @@ export default function NewConceptNotePage() {
                   name="unit"
                   render={({ field }) => (
                     <FormItem className="pt-2">
-                      <FormLabel>Unit / Department</FormLabel>
+                      <FormLabel>
+                        Unit / Department <span className="text-destructive">*</span>
+                      </FormLabel>
                       <Select
                         disabled={!organizationForUnits || isLoadingUnits}
                         onValueChange={field.onChange}
@@ -734,7 +728,9 @@ export default function NewConceptNotePage() {
 
                     return (
                       <FormItem>
-                        <FormLabel>Summary</FormLabel>
+                        <FormLabel>
+                          Summary <span className="text-destructive">*</span>
+                        </FormLabel>
                         <FormControl>
                           <Textarea
                             placeholder="Describe the policy issue, proposed direction, affected stakeholders, and expected public value..."
@@ -778,7 +774,9 @@ export default function NewConceptNotePage() {
                   name="file"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Document File</FormLabel>
+                      <FormLabel>
+                        Document File <span className="text-destructive">*</span>
+                      </FormLabel>
                       <FormControl>
                         <div className="rounded-lg border border-dashed bg-muted/20 p-5">
                           <Input
@@ -906,14 +904,18 @@ export default function NewConceptNotePage() {
                   />
                   <ReadinessItem
                     complete={completionItems[4]}
-                    label="Strategic objectives selected"
+                    label="Unit / Department selected"
                   />
                   <ReadinessItem
                     complete={completionItems[5]}
-                    label="Summary within limit"
+                    label="Strategic objectives selected"
                   />
                   <ReadinessItem
                     complete={completionItems[6]}
+                    label="Summary within limit"
+                  />
+                  <ReadinessItem
+                    complete={completionItems[7]}
                     label="Document attached"
                   />
                 </div>

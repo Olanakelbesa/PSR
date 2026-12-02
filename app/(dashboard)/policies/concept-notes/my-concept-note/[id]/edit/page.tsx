@@ -383,63 +383,62 @@ export default function EditConceptNotePage() {
     isLoadingNote || isLoadingDocumentTypes || isLoadingOrganizations;
 
   const buildRequestPayload = (values: ConceptNoteFormData) => {
-    const fallbackDocType = documentTypes[0]?.id || 1;
-    const fallbackOrg = organizations[0]?.id || 1;
+    const trimmedTitle = values.title.trim();
+    const trimmedSummary = values.executiveSummary.trim();
+    if (!trimmedTitle || !trimmedSummary) {
+      throw new Error("Title and executive summary are required.");
+    }
 
     const parsedDocType = Number(values.documentType);
     const docTypeVal =
-      Number.isNaN(parsedDocType) || parsedDocType <= 0
-        ? fallbackDocType
-        : parsedDocType;
+      !Number.isNaN(parsedDocType) && parsedDocType > 0 ? parsedDocType : null;
 
     const parsedOrg = values.organization ? Number(values.organization) : NaN;
     const orgVal =
-      Number.isNaN(parsedOrg) || parsedOrg <= 0 ? fallbackOrg : parsedOrg;
+      !Number.isNaN(parsedOrg) && parsedOrg > 0 ? parsedOrg : null;
+
+    const parsedUnit = values.unit ? Number(values.unit) : NaN;
+    const unitVal =
+      !Number.isNaN(parsedUnit) && parsedUnit > 0 ? parsedUnit : null;
+
+    const strategicObjectiveIds = Array.isArray(values.strategicObjectives)
+      ? values.strategicObjectives
+          .map((objectiveId) => Number(objectiveId))
+          .filter((id) => !Number.isNaN(id) && id > 0)
+      : [];
+
+    if (!docTypeVal || !orgVal || !unitVal || strategicObjectiveIds.length === 0) {
+      throw new Error("Please complete all required fields before saving.");
+    }
 
     // Thematic areas removed — do not include them in payload
 
     if (values.file instanceof File) {
       const payload = new FormData();
-      payload.append("title", values.title || "Untitled Draft");
+      payload.append("title", trimmedTitle);
       payload.append("doc_type", String(docTypeVal));
-      payload.append(
-        "executive_summary",
-        values.executiveSummary || "No summary provided.",
-      );
+      payload.append("executive_summary", trimmedSummary);
       payload.append("organization", String(orgVal));
-      payload.append("document_category", values.documentCategory || "new");
-
-      const strategicObjectiveIds = Array.isArray(values.strategicObjectives)
-        ? values.strategicObjectives.map((objectiveId) => Number(objectiveId))
-        : [];
+      payload.append("unit", String(unitVal));
+      payload.append("document_category", values.documentCategory);
 
       strategicObjectiveIds.forEach((objectiveId) => {
         payload.append("strategic_objective_ids", String(objectiveId));
       });
-
-      const parsedUnit = values.unit ? Number(values.unit) : NaN;
-      if (!Number.isNaN(parsedUnit) && parsedUnit > 0) {
-        payload.append("unit", String(parsedUnit));
-      }
 
       payload.append("file", values.file);
       return payload;
     }
 
     const payload: Record<string, any> = {
-      title: values.title || "Untitled Draft",
+      title: trimmedTitle,
       doc_type: docTypeVal,
-      executive_summary: values.executiveSummary || "No summary provided.",
+      executive_summary: trimmedSummary,
       organization: orgVal,
-      document_category: values.documentCategory || "new",
-      strategic_objective_ids: Array.isArray(values.strategicObjectives)
-        ? values.strategicObjectives.map((objectiveId) => Number(objectiveId))
-        : [],
+      unit: unitVal,
+      document_category: values.documentCategory,
+      strategic_objective_ids: strategicObjectiveIds,
     };
-    const parsedUnit = values.unit ? Number(values.unit) : NaN;
-    if (!Number.isNaN(parsedUnit) && parsedUnit > 0) {
-      payload.unit = parsedUnit;
-    }
     return payload;
   };
 
@@ -493,19 +492,9 @@ export default function EditConceptNotePage() {
     }
   };
 
-  const onInvalid = (errors: any) => {
-    console.error("Form validation errors:", errors);
-    toast.error("Form validation failed. Please check all fields.");
-
-    Object.keys(errors).forEach((key) => {
-      const fieldError = errors[key];
-      if (fieldError?.message) {
-        toast.error(`${key}: ${fieldError.message}`);
-      } else if (Array.isArray(fieldError)) {
-        fieldError.forEach((err: any) => {
-          if (err?.message) toast.error(`${key}: ${err.message}`);
-        });
-      }
+  const onInvalid = () => {
+    toast.error("Please complete all required fields before continuing.", {
+      id: "concept-note-validation",
     });
   };
 
@@ -566,7 +555,9 @@ export default function EditConceptNotePage() {
                   name="title"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Title</FormLabel>
+                      <FormLabel>
+                        Title <span className="text-destructive">*</span>
+                      </FormLabel>
                       <FormControl>
                         <Input
                           placeholder="Enter concept note title"
@@ -587,7 +578,9 @@ export default function EditConceptNotePage() {
                     name="documentType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Document Type</FormLabel>
+                        <FormLabel>
+                          Document Type <span className="text-destructive">*</span>
+                        </FormLabel>
                         <Select
                           onValueChange={(value) =>
                             field.onChange(Number(value))
@@ -625,7 +618,9 @@ export default function EditConceptNotePage() {
                     name="documentCategory"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Document Category</FormLabel>
+                        <FormLabel>
+                          Document Category <span className="text-destructive">*</span>
+                        </FormLabel>
                         <Select
                           onValueChange={field.onChange}
                           value={field.value}
@@ -677,7 +672,9 @@ export default function EditConceptNotePage() {
                   name="organization"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Organization</FormLabel>
+                      <FormLabel>
+                        Organization <span className="text-destructive">*</span>
+                      </FormLabel>
                       <Select
                         value={selectedOrganization}
                         onValueChange={(value) => {
@@ -715,7 +712,9 @@ export default function EditConceptNotePage() {
                   name="unit"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Unit / Department</FormLabel>
+                      <FormLabel>
+                        Unit / Department <span className="text-destructive">*</span>
+                      </FormLabel>
                       <Select
                         disabled={!selectedOrganization || isLoadingUnits}
                         onValueChange={field.onChange}
@@ -774,6 +773,9 @@ export default function EditConceptNotePage() {
                   name="executiveSummary"
                   render={({ field }) => (
                     <FormItem>
+                      <FormLabel>
+                        Summary <span className="text-destructive">*</span>
+                      </FormLabel>
                       <FormControl>
                         <Textarea
                           placeholder="Describe the policy issue, proposed direction, affected stakeholders, and expected public value..."
@@ -806,7 +808,9 @@ export default function EditConceptNotePage() {
                   name="file"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Concept note document</FormLabel>
+                      <FormLabel>
+                        Concept note document <span className="text-destructive">*</span>
+                      </FormLabel>
                       <FormControl>
                         <div
                           className={cn(
