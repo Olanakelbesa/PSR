@@ -365,6 +365,9 @@ export default function ReviewDraftDetailPage() {
   }
 
   const fileUrl = resolveFileUrl(draft.url);
+  const canEvaluateChecklist = ["under_review", "review_completed"].includes(
+    draft.status,
+  );
 
   return (
     <PageContainer
@@ -456,12 +459,14 @@ export default function ReviewDraftDetailPage() {
             </Link>
           </Button>
 
-          <Button asChild size="sm" className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold whitespace-nowrap shrink-0">
-            <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
-              <ClipboardCheck className="h-4 w-4" />
-              <span>Evaluate Checklist</span>
-            </Link>
-          </Button>
+          {canEvaluateChecklist && (
+            <Button asChild size="sm" className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold whitespace-nowrap shrink-0">
+              <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
+                <ClipboardCheck className="h-4 w-4" />
+                <span>Evaluate Checklist</span>
+              </Link>
+            </Button>
+          )}
         </div>
       }
     >
@@ -523,15 +528,21 @@ export default function ReviewDraftDetailPage() {
                 )}
               </div>
 
-              <Button
-                asChild
-                className="w-full h-9 rounded-xl text-xs font-semibold gap-1.5 shadow-xs"
-              >
-                <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
-                  <ClipboardCheck className="h-4 w-4" />
-                  <span>{myActiveReview?.status === "completed" ? "Update Evaluation" : "Complete Review Checklist"}</span>
-                </Link>
-              </Button>
+              {canEvaluateChecklist ? (
+                <Button
+                  asChild
+                  className="w-full h-9 rounded-xl text-xs font-semibold gap-1.5 shadow-xs"
+                >
+                  <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
+                    <ClipboardCheck className="h-4 w-4" />
+                    <span>{myActiveReview?.status === "completed" ? "Update Evaluation" : "Complete Review Checklist"}</span>
+                  </Link>
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground text-center">
+                  Checklist evaluation is closed for this draft.
+                </p>
+              )}
             </CardContent>
           </Card>
 

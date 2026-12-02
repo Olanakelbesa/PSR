@@ -224,6 +224,18 @@ export default function ScoreDraftPage() {
     return detailData.versions.find((v: any) => v.isLatest) || detailData.versions[0];
   }, [detailData]);
 
+  const rawDraftStatus = detailData?.currentStatus;
+  const draftStatus = String(
+    typeof rawDraftStatus === "string"
+      ? rawDraftStatus
+      : rawDraftStatus?.status ?? detailData?.current_status ?? "",
+  )
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const canEvaluateChecklist = ["under_review", "review_completed"].includes(
+    draftStatus,
+  );
+
   const versionId = latestVersion?.id;
 
   // 2. Fetch the checklist template & items for this version
@@ -433,6 +445,28 @@ export default function ScoreDraftPage() {
         <div className="space-y-6">
           <div className="h-32 bg-muted animate-pulse rounded-xl" />
           <div className="h-96 bg-muted animate-pulse rounded-xl" />
+        </div>
+      </PageContainer>
+    );
+  }
+
+  if (!canEvaluateChecklist) {
+    return (
+      <PageContainer title="Checklist Evaluation Closed">
+        <div className="rounded-2xl border border-border/60 bg-muted/20 p-8 text-center">
+          <AlertCircle className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+          <p className="font-semibold text-foreground">
+            Checklist evaluation is unavailable after the PSR decision is finalized.
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            This draft is {draftStatus ? draftStatus.replace(/_/g, " ") : "no longer under review"}.
+          </p>
+          <Button asChild variant="outline" size="sm" className="mt-5">
+            <Link href={`/policies/drafts/review-draft/${draftId}`}>
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to Draft Review
+            </Link>
+          </Button>
         </div>
       </PageContainer>
     );
