@@ -75,7 +75,7 @@ export function createQueryClient() {
         onError: (error: unknown) => {
           if (isDev) {
             const apiErr = normalizeMutationError(error);
-            console.error("[Mutation Error]", {
+            console.warn("[Mutation Error]", {
               message: apiErr.message,
               status: apiErr.status,
               errors: apiErr.errors,

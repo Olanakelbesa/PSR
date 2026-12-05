@@ -123,6 +123,10 @@ export const API_ENDPOINTS = {
       `/v1/policy-drafts/${id}/assigned-reviewers/`,
     PSR_DECISION: (id: string | number) =>
       `/v1/policy-drafts/${id}/psr-decision/`,
+    REQUEST_DISCREPANCY_RESOLUTION: (id: string | number) =>
+      `/v1/policy-drafts/${id}/request-discrepancy-resolution/`,
+    RESOLVE_DISCREPANCIES: (id: string | number) =>
+      `/v1/policy-drafts/${id}/resolve-discrepancies/`,
     SEND_TO_REPOSITORY: (id: string | number) =>
       `/v1/policy-drafts/${id}/send-to-repository/`,
     MY_REVIEWS: "/v1/policy-drafts/my-reviews/",

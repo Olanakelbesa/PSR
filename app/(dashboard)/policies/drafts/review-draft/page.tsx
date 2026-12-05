@@ -12,6 +12,7 @@ import {
   Eye,
   ClipboardCheck,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   RefreshCw,
   Inbox,
@@ -54,6 +55,7 @@ import { cn } from "@/lib/utils";
 
 type ReviewQueueFilter =
   | "all"
+  | "discrepancy"
   | "under_review"
   | "resubmitted"
   | "review_completed"
@@ -69,6 +71,14 @@ const QUEUE_FILTER_COPY: Record<
     searchPlaceholder: string;
   }
 > = {
+  discrepancy: {
+    banner:
+      "Showing drafts with checklist discrepancies flagged for your resolution.",
+    emptyTitle: "No discrepancies flagged",
+    emptyDescription:
+      "None of your assigned drafts currently have checklist discrepancies.",
+    searchPlaceholder: "Search drafts with discrepancies...",
+  },
   under_review: {
     banner: "Showing drafts currently under your active review.",
     emptyTitle: "No drafts under review",
@@ -223,11 +233,30 @@ export default function PolicyDraftsMyReviewsPage() {
 
   const { data: myReviewsResponse, isLoading, isFetching } = usePolicyDraftsMyReviews({
     limit: 100,
-    ...(queueFilter !== "all" ? { queue: queueFilter } : {}),
+    ...(queueFilter !== "all" && queueFilter !== "discrepancy"
+      ? { queue: queueFilter }
+      : {}),
   });
   const [cachedStats, setCachedStats] = useState<any>(null);
 
   const policies = myReviewsResponse?.data || [];
+  const hasDraftDiscrepancy = (policy: any) =>
+    Boolean(
+      policy?.discrepancyResolutionRequested ??
+        policy?.discrepancy_resolution_requested ??
+        policy?.hasDiscrepancies ??
+        policy?.has_discrepancies,
+    );
+  const displayedPolicies = useMemo(() => {
+    if (queueFilter === "discrepancy") {
+      return policies.filter(hasDraftDiscrepancy);
+    }
+    return policies;
+  }, [policies, queueFilter]);
+  const discrepancyDraftsCount = useMemo(
+    () => policies.filter(hasDraftDiscrepancy).length,
+    [policies],
+  );
   const draftStatistics = myReviewsResponse?.meta?.statistics;
 
   useEffect(() => {
@@ -251,8 +280,19 @@ export default function PolicyDraftsMyReviewsPage() {
       ),
       cell: ({ row }) => {
         const policy = row.original;
+        const discRequested = Boolean(
+          policy.discrepancyResolutionRequested ??
+            policy.discrepancy_resolution_requested,
+        );
+        const discCount = Number(
+          policy.discrepancyCount ?? policy.discrepancy_count ?? 0,
+        );
+        const hasDisc =
+          discRequested ||
+          Boolean(policy.hasDiscrepancies ?? policy.has_discrepancies) ||
+          discCount > 0;
         return (
-          <div className="py-2 min-w-[200px] max-w-[440px]">
+          <div className="py-2 min-w-[200px] max-w-[440px] space-y-1.5">
             <Link
               href={`/policies/drafts/review-draft/${policy.id}`}
               className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
@@ -260,6 +300,16 @@ export default function PolicyDraftsMyReviewsPage() {
             >
               {policy.title}
             </Link>
+            {hasDisc && (
+              <div>
+                <Badge className="bg-amber-100 text-amber-800 border-amber-400 border text-[10px] font-bold">
+                  <AlertTriangle className="mr-1 h-3 w-3 text-amber-600" />
+                  {discRequested
+                    ? `Discrepancy (${discCount || "Flagged"}) — Fix Required`
+                    : `Discrepancy (${discCount})`}
+                </Badge>
+              </div>
+            )}
           </div>
         );
       },
@@ -344,9 +394,27 @@ export default function PolicyDraftsMyReviewsPage() {
       id: "actions",
       cell: ({ row }) => {
         const policy = row.original;
+        const needsDiscrepancyFix = Boolean(
+          policy.discrepancyResolutionRequested ??
+            policy.discrepancy_resolution_requested ??
+            policy.hasDiscrepancies ??
+            policy.has_discrepancies,
+        );
 
         return (
-          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+            {needsDiscrepancyFix && (
+              <Button
+                size="sm"
+                asChild
+                className="h-7 px-2.5 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg"
+              >
+                <Link href={`/policies/drafts/review-draft/${policy.id}/review`}>
+                  <AlertTriangle className="mr-1 h-3 w-3" />
+                  Fix Discrepancy
+                </Link>
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -456,6 +524,16 @@ export default function PolicyDraftsMyReviewsPage() {
       sub: "In your evaluation pool",
     },
     {
+      key: "discrepancy",
+      label: "Discrepancies",
+      value: discrepancyDraftsCount,
+      icon: <AlertTriangle className="h-4 w-4 text-amber-600" />,
+      iconBg: "bg-amber-100",
+      border: "border-amber-300/80 bg-amber-50/20",
+      activeRing: "ring-amber-500/70 border-amber-400",
+      sub: "Flagged for resolution",
+    },
+    {
       key: "under_review",
       label: "Under Review",
       value: stats.underReview,
@@ -512,7 +590,7 @@ export default function PolicyDraftsMyReviewsPage() {
       title="Assigned Draft Reviews"
       description="Evaluate assigned institutional policy drafts, score quality checklists, and submit official feedback."
     >
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-7">
         {statCards.map(
           ({ key, label, value, icon, iconBg, border, activeRing, sub }) => {
             const isActive = queueFilter === key;
@@ -563,6 +641,26 @@ export default function PolicyDraftsMyReviewsPage() {
         )}
       </div>
 
+      {discrepancyDraftsCount > 0 && queueFilter !== "discrepancy" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50/70 px-4 py-3 dark:border-amber-600/70 dark:bg-amber-950/25">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-amber-950 dark:text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>{discrepancyDraftsCount}</strong> draft
+              {discrepancyDraftsCount === 1 ? " has" : "s have"} checklist
+              discrepancies flagged for resolution.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => setQueueFilter("discrepancy")}
+            className="bg-amber-600 hover:bg-amber-700 text-white font-semibold h-8"
+          >
+            Show Discrepancies ({discrepancyDraftsCount})
+          </Button>
+        </div>
+      )}
+
       {activeFilterCopy && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-muted/40 px-4 py-3">
           <p className="text-sm text-foreground">{activeFilterCopy.banner}</p>
@@ -600,10 +698,10 @@ export default function PolicyDraftsMyReviewsPage() {
               ))}
             </div>
           </div>
-        ) : policies.length > 0 ? (
+        ) : displayedPolicies.length > 0 ? (
           <DataTable
             columns={columns}
-            data={policies}
+            data={displayedPolicies}
             searchKey="title"
             searchPlaceholder={
               activeFilterCopy?.searchPlaceholder ?? "Search draft documents..."

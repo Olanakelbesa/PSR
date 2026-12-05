@@ -127,10 +127,10 @@ export function usePolicyDrafts(
     queryFn: async () => {
       const cleanFilters = filters
         ? Object.fromEntries(
-            Object.entries(filters).filter(
-              ([_, value]) => value !== undefined && value !== "",
-            ),
-          )
+          Object.entries(filters).filter(
+            ([_, value]) => value !== undefined && value !== "",
+          ),
+        )
         : {};
 
       const { data } = await api.get(API_ENDPOINTS.POLICY_DRAFTS.LIST, {
@@ -175,10 +175,10 @@ export function usePolicyDraftsManage(filters?: PolicyDraftFilters) {
     queryFn: async () => {
       const cleanFilters = filters
         ? Object.fromEntries(
-            Object.entries(filters).filter(
-              ([_, value]) => value !== undefined && value !== "",
-            ),
-          )
+          Object.entries(filters).filter(
+            ([_, value]) => value !== undefined && value !== "",
+          ),
+        )
         : {};
 
       const { data } = await api.get(API_ENDPOINTS.POLICY_DRAFTS.MANAGE, {
@@ -301,6 +301,58 @@ export function useAssignPSRDecision() {
   });
 }
 
+export function useRequestDiscrepancyResolution() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      draftId,
+      psr_comments,
+    }: {
+      draftId: string | number;
+      psr_comments?: string;
+    }) => {
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_DRAFTS.REQUEST_DISCREPANCY_RESOLUTION(draftId),
+        { psr_comments: psr_comments || "" },
+      );
+      return data;
+    },
+    onSuccess: (_data, { draftId }) => {
+      invalidatePolicyDraftCaches(queryClient, draftId);
+    },
+  });
+}
+
+export function useResolveDiscrepanciesAsPSR() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      draftId,
+      resolutions,
+      rationale,
+    }: {
+      draftId: string | number;
+      resolutions: Array<{
+        checklist_item_id: number;
+        is_passed: boolean;
+        note?: string;
+      }>;
+      rationale: string;
+    }) => {
+      const { data } = await api.post(
+        API_ENDPOINTS.POLICY_DRAFTS.RESOLVE_DISCREPANCIES(draftId),
+        { resolutions, rationale },
+      );
+      return data;
+    },
+    onSuccess: (_data, { draftId }) => {
+      invalidatePolicyDraftCaches(queryClient, draftId);
+    },
+  });
+}
+
 export function useSendToRepository() {
   const queryClient = useQueryClient();
 
@@ -331,10 +383,10 @@ export function usePolicyDraftsMyReviews(filters?: PolicyDraftFilters) {
     queryFn: async () => {
       const cleanFilters = filters
         ? Object.fromEntries(
-            Object.entries(filters).filter(
-              ([_, value]) => value !== undefined && value !== "",
-            ),
-          )
+          Object.entries(filters).filter(
+            ([_, value]) => value !== undefined && value !== "",
+          ),
+        )
         : {};
 
       const { data } = await api.get(API_ENDPOINTS.POLICY_DRAFTS.MY_REVIEWS, {

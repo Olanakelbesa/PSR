@@ -58,6 +58,7 @@ import { ExpertReviewersSection } from "@/components/policies/drafts/expert-revi
 import {
   usePolicyDraftManage,
   useAssignPSRDecision,
+  useRequestDiscrepancyResolution,
   useSendToRepository,
 } from "@/lib/queries/policy-drafts";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -127,9 +128,11 @@ export default function ManageDraftDetailPage() {
 
   const { data: rawDraft, isLoading, isError, refetch } = usePolicyDraftManage(draftId);
   const decisionMutation = useAssignPSRDecision();
+  const requestDiscrepancyMutation = useRequestDiscrepancyResolution();
   const sendToRepoMutation = useSendToRepository();
 
   const [copiedRef, setCopiedRef] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [decision, setDecision] = useState<"psr_approved" | "resubmission_required">("psr_approved");
   const [comments, setComments] = useState("");
@@ -196,6 +199,8 @@ export default function ManageDraftDetailPage() {
             passed: isPassed,
             pending: isPending,
             feedback: chk.reviewerNote || chk.reviewer_note || "",
+            hasDiscrepancy: Boolean(chk.hasDiscrepancy ?? chk.has_discrepancy),
+            psrResolution: chk.psrResolution ?? chk.psr_resolution ?? null,
           };
         });
 
@@ -377,16 +382,30 @@ export default function ManageDraftDetailPage() {
     setTimeout(() => setCopiedRef(false), 2000);
   };
 
+  const reviewSummary = (rawDraft as any)?.review_summary ?? (rawDraft as any)?.reviewSummary ?? null;
+  const hasDiscrepancies = Boolean(
+    reviewSummary?.has_discrepancies ?? reviewSummary?.hasDiscrepancies,
+  );
+  const discrepancyCount = Number(
+    reviewSummary?.discrepancy_count ?? reviewSummary?.discrepancyCount ?? 0,
+  );
+  const discrepancyResolutionRequested = Boolean(
+    reviewSummary?.discrepancy_resolution_requested ??
+      reviewSummary?.discrepancyResolutionRequested,
+  );
+
   const handleOpenDecisionModal = () => {
     if (currentPsrDecision) {
       setDecision(
         currentPsrDecision.decision === "resubmission_required"
           ? "resubmission_required"
-          : "psr_approved",
+          : hasDiscrepancies
+            ? "resubmission_required"
+            : "psr_approved",
       );
       setComments(currentPsrDecision.comments || "");
     } else {
-      setDecision("psr_approved");
+      setDecision(hasDiscrepancies ? "resubmission_required" : "psr_approved");
       setComments("");
     }
     setIsApproveModalOpen(true);
@@ -451,7 +470,28 @@ export default function ManageDraftDetailPage() {
     }
   };
 
+  const handleRequestDiscrepancyResolution = async () => {
+    try {
+      await requestDiscrepancyMutation.mutateAsync({
+        draftId: draftId,
+        psr_comments: comments,
+      });
+      toast.success("Reviewers have been notified to resolve the flagged discrepancies.");
+      setIsApproveModalOpen(false);
+      setComments("");
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to request discrepancy resolution.");
+    }
+  };
+
   const handleSaveDecision = async () => {
+    if (decision === "psr_approved" && hasDiscrepancies) {
+      toast.error(
+        "Approval is blocked while checklist discrepancies exist. Request reviewers to resolve them first.",
+      );
+      return;
+    }
+
     try {
       await decisionMutation.mutateAsync({
         draftId: draftId,
@@ -568,6 +608,25 @@ export default function ManageDraftDetailPage() {
               <StatusBadge status={draft.status} />
             </div>
 
+            {hasDiscrepancies && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("feedback");
+                  document.getElementById("manage-draft-tabs")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-200/80 transition-colors cursor-pointer shrink-0"
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-600" />
+                <span>
+                  {discrepancyCount} Discrepanc{discrepancyCount === 1 ? "y" : "ies"}
+                </span>
+              </button>
+            )}
+
             {draft.conceptNoteId && (
               <Link
                 href={`/policies/concept-notes/manage-concept-notes/${draft.conceptNoteId}`}
@@ -614,7 +673,13 @@ export default function ManageDraftDetailPage() {
             <Button
               size="sm"
               variant="outline"
-              className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-500 whitespace-nowrap shrink-0"
+              disabled={hasDiscrepancies}
+              title={
+                hasDiscrepancies
+                  ? "Blocked while checklist discrepancies exist between reviewers"
+                  : undefined
+              }
+              className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-500 whitespace-nowrap shrink-0 disabled:opacity-50"
               onClick={() => setIsSendToRepoModalOpen(true)}
             >
               <Send className="h-4 w-4" />
@@ -624,10 +689,70 @@ export default function ManageDraftDetailPage() {
         </div>
       }
     >
+      {hasDiscrepancies && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-amber-400 bg-amber-50/80 p-4 dark:border-amber-600/70 dark:bg-amber-950/25">
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-sm font-bold text-amber-950 dark:text-amber-100">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              Checklist Discrepancies Detected ({discrepancyCount})
+            </p>
+            <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+              {discrepancyResolutionRequested
+                ? "Resolution already requested — waiting for reviewers to update the flagged items."
+                : "Reviewers disagreed on checklist items. Approval is blocked until discrepancies are resolved."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setActiveTab("feedback");
+                document.getElementById("manage-draft-tabs")?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }}
+              className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100/70 font-semibold h-8"
+            >
+              <AlertTriangle className="mr-1.5 h-3.5 w-3.5 text-amber-600" />
+              View in Expert Feedback
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={discrepancyResolutionRequested}
+              onClick={handleOpenDecisionModal}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold h-8 disabled:opacity-60"
+            >
+              {discrepancyResolutionRequested
+                ? "Resolution Requested"
+                : "Request Reviewers to Fix"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              asChild
+              className="border-primary/40 bg-background text-primary hover:bg-primary/10 font-semibold h-8"
+            >
+              <Link href={`/policies/drafts/manage-drafts/${draft.id}/approve?resolve=1`}>
+                Resolve as PSR
+              </Link>
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
         {/* ── Left Column: Modern Tabs System ─────────────────────────────────── */}
-        <div className="space-y-6 min-w-0">
-          <DraftTabs draft={draft} />
+        <div id="manage-draft-tabs" className="space-y-6 min-w-0">
+          <DraftTabs
+            draft={draft}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+          />
         </div>
 
         {/* ── Right Column: Sticky Sidebar ────────────────────────────────────── */}
@@ -828,7 +953,7 @@ export default function ManageDraftDetailPage() {
 
       {/* Decision Dialog */}
       <Dialog open={isApproveModalOpen} onOpenChange={setIsApproveModalOpen}>
-        <DialogContent className="sm:max-w-[500px] border-primary/10 rounded-2xl">
+        <DialogContent className="w-[95vw] max-w-[540px] border-primary/10 rounded-2xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground">Record PSR Decision</DialogTitle>
             <DialogDescription>
@@ -837,29 +962,60 @@ export default function ManageDraftDetailPage() {
           </DialogHeader>
 
           <div className="space-y-5 py-2">
+            {hasDiscrepancies && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold">
+                      Checklist Discrepancies Detected ({discrepancyCount})
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-amber-900/80 dark:text-amber-200/80">
+                      Reviewers disagreed on {discrepancyCount} checklist item
+                      {discrepancyCount === 1 ? "" : "s"}. Approval is blocked until
+                      reviewers resolve the flagged discrepancies.
+                    </p>
+                    {discrepancyResolutionRequested && (
+                      <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                        Resolution already requested — waiting for reviewers.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
+                disabled={hasDiscrepancies}
                 onClick={() => setDecision("psr_approved")}
                 className={cn(
-                  "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all gap-2 text-center cursor-pointer",
-                  decision === "psr_approved"
-                    ? "border-primary bg-primary/5 text-primary shadow-xs font-bold"
-                    : "border-border/60 hover:border-primary/30 bg-background text-muted-foreground",
+                  "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all gap-2 text-center",
+                  hasDiscrepancies
+                    ? "border-border/40 bg-muted/40 text-muted-foreground opacity-60 cursor-not-allowed"
+                    : decision === "psr_approved"
+                      ? "border-primary bg-primary/5 text-primary shadow-xs font-bold cursor-pointer"
+                      : "border-border/60 hover:border-primary/30 bg-background text-muted-foreground cursor-pointer",
                 )}
               >
                 <span className="text-sm">Approve Draft</span>
-                <span className="text-[10px] leading-tight font-normal">Ready for repository</span>
+                <span className="text-[10px] leading-tight font-normal">
+                  {hasDiscrepancies ? "Blocked by discrepancies" : "Ready for repository"}
+                </span>
               </button>
 
               <button
                 type="button"
+                disabled={discrepancyResolutionRequested}
                 onClick={() => setDecision("resubmission_required")}
                 className={cn(
-                  "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all gap-2 text-center cursor-pointer",
-                  decision === "resubmission_required"
-                    ? "border-orange-500 bg-orange-50/30 text-orange-900 dark:text-orange-300 shadow-xs font-bold"
-                    : "border-border/60 hover:border-orange-300 bg-background text-muted-foreground",
+                  "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all gap-2 text-center",
+                  discrepancyResolutionRequested
+                    ? "border-border/40 bg-muted/40 text-muted-foreground opacity-60 cursor-not-allowed"
+                    : decision === "resubmission_required"
+                      ? "border-orange-500 bg-orange-50/30 text-orange-900 dark:text-orange-300 shadow-xs font-bold cursor-pointer"
+                      : "border-border/60 hover:border-orange-300 bg-background text-muted-foreground cursor-pointer",
                 )}
               >
                 <span className="text-sm">Request Revision</span>
@@ -868,36 +1024,79 @@ export default function ManageDraftDetailPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="comments" className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                Comments & Review Notes
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="comments" className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                  {hasDiscrepancies && !discrepancyResolutionRequested
+                    ? "Notes / Instructions for Reviewers (Optional)"
+                    : "Comments & Review Notes"}
+                </label>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Optional
+                </span>
+              </div>
               <Textarea
                 id="comments"
                 value={comments}
                 onChange={(e) => setComments(e.target.value)}
-                placeholder="Provide detailed feedback supporting your policy decision..."
+                placeholder={
+                  hasDiscrepancies && !discrepancyResolutionRequested
+                    ? "Optional: Add guidance for reviewers on what to re-check for the flagged discrepancies, or feedback for revision..."
+                    : "Provide detailed feedback supporting your policy decision..."
+                }
                 className="min-h-[120px] focus-visible:ring-primary border-border/60 rounded-xl text-xs leading-relaxed"
               />
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end gap-2">
             <Button
               variant="ghost"
               onClick={() => {
                 setIsApproveModalOpen(false);
                 setComments("");
               }}
-              className="rounded-xl h-9"
+              className="rounded-xl h-9 w-full sm:w-auto"
             >
               Cancel
             </Button>
+            {hasDiscrepancies && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRequestDiscrepancyResolution}
+                disabled={
+                  requestDiscrepancyMutation.isPending ||
+                  discrepancyResolutionRequested
+                }
+                className="rounded-xl h-9 w-full sm:w-auto border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100 font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {requestDiscrepancyMutation.isPending ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending...
+                  </>
+                ) : discrepancyResolutionRequested ? (
+                  <>
+                    <Clock className="mr-1.5 h-4 w-4 text-amber-600" />
+                    Resolution Requested
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="mr-1.5 h-4 w-4 text-amber-600" />
+                    Request Fix Discrepancies
+                  </>
+                )}
+              </Button>
+            )}
             <Button
               onClick={handleSaveDecision}
-              disabled={decisionMutation.isPending}
+              disabled={
+                decisionMutation.isPending ||
+                (decision === "psr_approved" && hasDiscrepancies) ||
+                discrepancyResolutionRequested
+              }
               className={cn(
-                "font-semibold text-white rounded-xl h-9",
+                "font-semibold text-white rounded-xl h-9 w-full sm:w-auto",
                 decision === "psr_approved" ? "bg-primary hover:bg-primary/90" : "bg-orange-600 hover:bg-orange-700",
               )}
             >

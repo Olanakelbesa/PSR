@@ -14,6 +14,7 @@ import {
   Eye,
   FileEdit,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Inbox,
   Copy,
@@ -59,6 +60,7 @@ import { resolveFileUrl } from "@/lib/utils/resolve-file-url";
 
 type ManageStatusFilter =
   | "all"
+  | "discrepancy"
   | "new_submissions"
   | "under_review"
   | "review_completed"
@@ -69,6 +71,12 @@ const QUEUE_FILTER_COPY: Record<
   Exclude<ManageStatusFilter, "all">,
   { banner: string; emptyTitle: string; emptyDescription: string; searchPlaceholder: string }
 > = {
+  discrepancy: {
+    banner: "Showing drafts where expert reviewers have conflicting checklist responses.",
+    emptyTitle: "No drafts with discrepancies",
+    emptyDescription: "None of the policy drafts currently have reviewer checklist discrepancies.",
+    searchPlaceholder: "Search drafts with discrepancies...",
+  },
   new_submissions: {
     banner: "Showing newly submitted drafts that need PSR review and expert assignment.",
     emptyTitle: "No new submissions",
@@ -437,11 +445,30 @@ export default function ManagePolicyDraftsPage() {
 
   const { data: manageResponse, isLoading, isFetching } = usePolicyDraftsManage({
     limit: 100,
-    ...(statusFilter !== "all" ? { queue: statusFilter } : {}),
+    ...(statusFilter !== "all" && statusFilter !== "discrepancy"
+      ? { queue: statusFilter }
+      : {}),
   });
   const [cachedStats, setCachedStats] = useState<any>(null);
 
   const policies = manageResponse?.data || [];
+  const hasDraftDiscrepancy = (policy: any) =>
+    Boolean(
+      policy?.hasDiscrepancies ??
+        policy?.has_discrepancies ??
+        policy?.discrepancyResolutionRequested ??
+        policy?.discrepancy_resolution_requested,
+    );
+  const displayedPolicies = useMemo(() => {
+    if (statusFilter === "discrepancy") {
+      return policies.filter(hasDraftDiscrepancy);
+    }
+    return policies;
+  }, [policies, statusFilter]);
+  const discrepancyDraftsCount = useMemo(
+    () => policies.filter(hasDraftDiscrepancy).length,
+    [policies],
+  );
   const draftStatistics = manageResponse?.meta?.statistics;
   const { hasPermission } = useCurrentUser();
 
@@ -466,8 +493,19 @@ export default function ManagePolicyDraftsPage() {
       ),
       cell: ({ row }) => {
         const policy = row.original;
+        const discRequested = Boolean(
+          policy.discrepancyResolutionRequested ??
+            policy.discrepancy_resolution_requested,
+        );
+        const discCount = Number(
+          policy.discrepancyCount ?? policy.discrepancy_count ?? 0,
+        );
+        const hasDisc =
+          discRequested ||
+          Boolean(policy.hasDiscrepancies ?? policy.has_discrepancies) ||
+          discCount > 0;
         return (
-          <div className="py-2 min-w-[180px] max-w-[360px]">
+          <div className="py-2 min-w-[180px] max-w-[360px] space-y-1.5">
             <Link
               href={`/policies/drafts/manage-drafts/${policy.id}`}
               className="font-bold text-[14px] leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
@@ -475,6 +513,16 @@ export default function ManagePolicyDraftsPage() {
             >
               {policy.title}
             </Link>
+            {hasDisc && (
+              <div>
+                <Badge className="bg-amber-100 text-amber-800 border-amber-400 border text-[10px] font-bold">
+                  <AlertTriangle className="mr-1 h-3 w-3 text-amber-600" />
+                  {discRequested
+                    ? `Discrepancy (${discCount || "Flagged"}) — Requested`
+                    : `Discrepancy (${discCount}) — Action Needed`}
+                </Badge>
+              </div>
+            )}
           </div>
         );
       },
@@ -591,9 +639,34 @@ export default function ManagePolicyDraftsPage() {
       id: "actions",
       cell: ({ row }) => {
         const policy = row.original;
+        const discRequested = Boolean(
+          policy.discrepancyResolutionRequested ??
+            policy.discrepancy_resolution_requested,
+        );
+        const hasDisc =
+          discRequested ||
+          Boolean(policy.hasDiscrepancies ?? policy.has_discrepancies);
 
         return (
-          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+            {hasDisc && (
+              <Button
+                size="sm"
+                asChild
+                variant={discRequested ? "outline" : "default"}
+                className={cn(
+                  "h-7 px-2.5 text-[11px] font-bold rounded-lg",
+                  discRequested
+                    ? "border-amber-400 text-amber-800 bg-amber-50 hover:bg-amber-100"
+                    : "bg-amber-600 hover:bg-amber-700 text-white",
+                )}
+              >
+                <Link href={`/policies/drafts/manage-drafts/${policy.id}/approve`}>
+                  <AlertTriangle className="mr-1 h-3 w-3" />
+                  {discRequested ? "Waiting Reviewers" : "Fix Discrepancies"}
+                </Link>
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -714,6 +787,16 @@ export default function ManagePolicyDraftsPage() {
       sub: "In development pipeline",
     },
     {
+      key: "discrepancy",
+      label: "Discrepancies",
+      value: discrepancyDraftsCount,
+      icon: <AlertTriangle className="h-4 w-4 text-amber-600" />,
+      iconBg: "bg-amber-100",
+      border: "border-amber-300/80 bg-amber-50/20",
+      activeRing: "ring-amber-500/70 border-amber-400",
+      sub: "Conflicting reviewer answers",
+    },
+    {
       key: "new_submissions",
       label: "New Submissions",
       value: stats.newSubmissions,
@@ -770,7 +853,7 @@ export default function ManagePolicyDraftsPage() {
       title="Manage Policy Drafts"
       description="Manage comprehensive policy drafts, assign expert reviewers, and monitor checklist scoring."
     >
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
         {statCards.map(
           ({ key, label, value, icon, iconBg, border, activeRing, sub }) => {
             const isActive = statusFilter === key;
@@ -821,6 +904,27 @@ export default function ManagePolicyDraftsPage() {
         )}
       </div>
 
+      {discrepancyDraftsCount > 0 && statusFilter !== "discrepancy" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50/70 px-4 py-3 dark:border-amber-600/70 dark:bg-amber-950/25">
+          <div className="flex items-center gap-2.5 text-sm font-medium text-amber-950 dark:text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>{discrepancyDraftsCount}</strong> draft
+              {discrepancyDraftsCount === 1 ? " has" : "s have"} checklist
+              discrepancies between reviewers. Approval is blocked until
+              resolved.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => setStatusFilter("discrepancy")}
+            className="bg-amber-600 hover:bg-amber-700 text-white font-semibold h-8"
+          >
+            Show Discrepancies ({discrepancyDraftsCount})
+          </Button>
+        </div>
+      )}
+
       {activeFilterCopy && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/15 bg-muted/40 px-4 py-3">
           <p className="text-sm text-foreground">{activeFilterCopy.banner}</p>
@@ -858,10 +962,10 @@ export default function ManagePolicyDraftsPage() {
               ))}
             </div>
           </div>
-        ) : policies.length > 0 ? (
+        ) : displayedPolicies.length > 0 ? (
           <DataTable
             columns={columns}
-            data={policies}
+            data={displayedPolicies}
             searchKey="title"
             searchPlaceholder={
               activeFilterCopy?.searchPlaceholder ?? "Search policy drafts..."

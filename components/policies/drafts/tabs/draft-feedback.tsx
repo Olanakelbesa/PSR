@@ -7,7 +7,8 @@ import {
   ClipboardCheck,
   CheckCircle2,
   XCircle,
-  Calendar
+  Calendar,
+  AlertTriangle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
           if (statusFilter === "all") return true;
           if (statusFilter === "yes") return item.passed === true;
           if (statusFilter === "no") return item.passed === false && !item.pending;
+          if (statusFilter === "discrepancies") return Boolean(item.hasDiscrepancy);
           return true;
         });
 
@@ -52,7 +54,10 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
       })
       .filter((review: any) => {
         const matchesVersion = versionFilter === "all" || review.version === versionFilter;
-        const hasMatchingChecklist = statusFilter === "all" || review.checklist.length > 0;
+        const hasMatchingChecklist =
+          statusFilter === "all" ||
+          statusFilter === "discrepancies" ||
+          review.checklist.length > 0;
         return matchesVersion && hasMatchingChecklist;
       });
   }, [reviews, versionFilter, statusFilter]);
@@ -115,6 +120,9 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="discrepancies" className="text-amber-700 font-bold">
+                      Discrepancies Only
+                    </SelectItem>
                     <SelectItem value="yes" className="text-green-600 font-bold">Yes / Passed</SelectItem>
                     <SelectItem value="no" className="text-red-600 font-bold">No / Failed</SelectItem>
                   </SelectContent>
@@ -158,9 +166,43 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
               : 0;
             const expertiseCount = expertReviews.length;
             const categories = buildChecklistCategories(versionReviews);
+            const versionDiscrepancyCount = categories.filter((category) => {
+              const rowItems = expertReviews
+                .map((review: any) =>
+                  (review.checklist || []).find(
+                    (check: any) =>
+                      check.category === category ||
+                      check.question === category,
+                  ),
+                )
+                .filter(Boolean);
+              const rowResolvedByPsr = rowItems.some((item: any) =>
+                Boolean(item.psrResolution),
+              );
+              if (rowResolvedByPsr) {
+                return false;
+              }
+              const rowOutcomes = new Set(
+                rowItems
+                  .filter((item: any) => !item.pending)
+                  .map((item: any) => Boolean(item.passed)),
+              );
+              return (
+                rowItems.some((item: any) => Boolean(item.hasDiscrepancy)) ||
+                rowOutcomes.size > 1
+              );
+            }).length;
 
             return (
-              <Card key={version} className="shadow-sm border-primary/10 overflow-hidden">
+              <Card
+                key={version}
+                className={cn(
+                  "shadow-sm overflow-hidden",
+                  versionDiscrepancyCount > 0
+                    ? "border-2 border-amber-400"
+                    : "border-primary/10",
+                )}
+              >
                 <AccordionItem value={version} className="border-none">
                   <AccordionTrigger className="bg-muted/20 border-b px-6 py-5 hover:bg-muted/30 transition-colors">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -183,7 +225,14 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {versionDiscrepancyCount > 0 && (
+                          <Badge className="bg-amber-100 text-amber-800 border-amber-400 border font-bold text-xs px-3 py-1">
+                            <AlertTriangle className="mr-1.5 h-3.5 w-3.5 text-amber-600" />
+                            {versionDiscrepancyCount} Discrepanc
+                            {versionDiscrepancyCount === 1 ? "y" : "ies"}
+                          </Badge>
+                        )}
                         <Badge
                           className={cn(
                             "font-mono font-bold text-sm px-3 py-1",
@@ -199,9 +248,9 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                   </AccordionTrigger>
 
                   <AccordionContent className="px-6 py-6">
-                    <div className="overflow-x-auto rounded-xl border border-muted/30 bg-white">
+                    <div className="overflow-x-auto rounded-xl border border-border/60 bg-card">
                       <table className="min-w-full border-collapse text-left">
-                        <thead className="bg-slate-50">
+                        <thead className="bg-muted/40">
                           <tr>
                             <th className="border-b border-muted/20 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                               Checklist Item
@@ -244,57 +293,128 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                         </thead>
                         <tbody>
                           {categories.length > 0 ? (
-                            categories.map((category) => (
-                              <tr key={category} className="border-b last:border-b-0 border-muted/20">
-                                <td className="px-4 py-4 align-top w-48 text-sm font-medium text-foreground">
-                                  {category}
-                                </td>
-                                {expertReviews.map((review: any) => {
-                                  const item = (review.checklist || []).find((check: any) => check.category === category || check.question === category);
-                                  return (
-                                    <td key={`${review.id}-${category}`} className="px-4 py-4 align-top text-sm text-slate-700">
-                                      {item ? (
-                                        <div className="space-y-2">
-                                          <Badge
-                                            className={cn(
-                                              "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider",
-                                              item.passed
-                                                ? "bg-emerald-100 text-emerald-700"
-                                                : item.pending
-                                                  ? "bg-amber-100 text-amber-700"
-                                                  : "bg-rose-100 text-rose-700"
-                                            )}
-                                          >
-                                            {item.passed ? (
-                                              <>
-                                                <CheckCircle2 className="h-3 w-3" />
-                                                Yes
-                                              </>
-                                            ) : item.pending ? (
-                                              <>Pending</>
-                                            ) : (
-                                              <>
-                                                <XCircle className="h-3 w-3" />
-                                                No
-                                              </>
-                                            )}
+                            categories.map((category) => {
+                              const rowItems = expertReviews
+                                .map((review: any) =>
+                                  (review.checklist || []).find(
+                                    (check: any) =>
+                                      check.category === category ||
+                                      check.question === category,
+                                  ),
+                                )
+                                .filter(Boolean);
+                              const rowPsrResolutionItem = rowItems.find((item: any) =>
+                                Boolean(item.psrResolution),
+                              );
+                              const rowPsrResolution = rowPsrResolutionItem?.psrResolution ?? null;
+                              const rowOutcomes = new Set(
+                                rowItems
+                                  .filter((item: any) => !item.pending)
+                                  .map((item: any) => Boolean(item.passed)),
+                              );
+                              const rowHasDiscrepancy =
+                                !rowPsrResolution &&
+                                (rowItems.some((item: any) =>
+                                  Boolean(item.hasDiscrepancy),
+                                ) ||
+                                  rowOutcomes.size > 1);
+
+                              if (
+                                statusFilter === "discrepancies" &&
+                                !rowHasDiscrepancy
+                              ) {
+                                return null;
+                              }
+
+                              return (
+                                <tr
+                                  key={category}
+                                  className={cn(
+                                    "border-b last:border-b-0 border-muted/20",
+                                    rowHasDiscrepancy &&
+                                      "bg-amber-50/70 outline-2 -outline-offset-2 outline-amber-500 dark:bg-amber-950/25",
+                                  )}
+                                >
+                                  <td className="px-4 py-4 align-top w-56 text-sm font-medium text-foreground">
+                                    <div className="space-y-1.5">
+                                      <span>{category}</span>
+                                      {rowHasDiscrepancy && (
+                                        <div>
+                                          <Badge className="bg-amber-100 text-amber-800 border-amber-400 border text-[10px] font-bold">
+                                            <AlertTriangle className="mr-1 h-3 w-3" />
+                                            Discrepancy
                                           </Badge>
-                                          {item.feedback ? (
-                                            <p className="text-xs text-muted-foreground leading-snug">
-                                              {item.feedback}
-                                            </p>
-                                          ) : (
-                                            <p className="text-xs text-muted-foreground italic">No comment</p>
-                                          )}
                                         </div>
-                                      ) : (
-                                        <span className="text-xs text-muted-foreground"></span>
                                       )}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))
+                                      {rowPsrResolution && (
+                                        <div>
+                                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 border text-[10px] font-bold">
+                                            <CheckCircle2 className="mr-1 h-3 w-3" />
+                                            Resolved by PSR:{" "}
+                                            {(rowPsrResolution.isPassed ?? rowPsrResolution.is_passed)
+                                              ? "Yes"
+                                              : "No"}
+                                          </Badge>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </td>
+                                  {expertReviews.map((review: any) => {
+                                    const item = (review.checklist || []).find(
+                                      (check: any) =>
+                                        check.category === category ||
+                                        check.question === category,
+                                    );
+                                    return (
+                                      <td
+                                        key={`${review.id}-${category}`}
+                                        className="px-4 py-4 align-top text-sm text-foreground/90"
+                                      >
+                                        {item ? (
+                                          <div className="space-y-2">
+                                            <Badge
+                                              className={cn(
+                                                "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider",
+                                                item.passed
+                                                  ? "bg-emerald-100 text-emerald-700"
+                                                  : item.pending
+                                                    ? "bg-amber-100 text-amber-700"
+                                                    : "bg-rose-100 text-rose-700",
+                                              )}
+                                            >
+                                              {item.passed ? (
+                                                <>
+                                                  <CheckCircle2 className="h-3 w-3" />
+                                                  Yes
+                                                </>
+                                              ) : item.pending ? (
+                                                <>Pending</>
+                                              ) : (
+                                                <>
+                                                  <XCircle className="h-3 w-3" />
+                                                  No
+                                                </>
+                                              )}
+                                            </Badge>
+                                            {item.feedback ? (
+                                              <p className="text-xs text-muted-foreground leading-snug">
+                                                {item.feedback}
+                                              </p>
+                                            ) : (
+                                              <p className="text-xs text-muted-foreground italic">
+                                                No comment
+                                              </p>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span className="text-xs text-muted-foreground"></span>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })
                           ) : (
                             <tr>
                               <td colSpan={versionReviews.length + 1} className="px-4 py-8 text-center text-sm text-muted-foreground">
@@ -306,14 +426,14 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                       </table>
                     </div>
                     {managerResponses.length > 0 && (
-                      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4 mt-4">
+                      <div className="rounded-2xl border border-orange-200 bg-orange-50 dark:border-orange-800/60 dark:bg-orange-950/30 p-4 mt-4">
                         <div className="flex flex-col gap-3">
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="text-sm font-semibold text-foreground">PSR Manager Decision</p>
                               <p className="text-xs text-muted-foreground">Final institutional response for this version</p>
                             </div>
-                            <Badge className="font-mono text-[10px] font-semibold px-2 py-1 bg-orange-100 text-orange-700 border-orange-200">
+                            <Badge className="font-mono text-[10px] font-semibold px-2 py-1 bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-800">
                               {managerResponses[0].decision === "psr_approved"
                                 ? "Approved"
                                 : managerResponses[0].decision === "resubmission_required"
@@ -321,7 +441,7 @@ export function DraftFeedback({ reviews }: DraftFeedbackProps) {
                                   : "Final Response"}
                             </Badge>
                           </div>
-                          <div className="text-sm text-slate-700">
+                          <div className="text-sm text-foreground/90">
                             {managerResponses[0].comments || "No comments provided."}
                           </div>
                         </div>

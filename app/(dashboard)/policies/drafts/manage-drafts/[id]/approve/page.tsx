@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Send,
   Clock,
   FileText,
@@ -42,6 +43,7 @@ const PdfViewerDialog = dynamic(
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -50,6 +52,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   usePolicyDraftManage,
   useAssignPSRDecision,
+  useRequestDiscrepancyResolution,
+  useResolveDiscrepanciesAsPSR,
 } from "@/lib/queries/policy-drafts";
 
 const formatTimestamp = (timestampString?: string | null) => {
@@ -188,12 +192,22 @@ export default function ApproveDraftPage() {
     isError,
   } = usePolicyDraftManage(draftId);
   const approveMutation = useAssignPSRDecision();
+  const requestDiscrepancyMutation = useRequestDiscrepancyResolution();
+  const resolveAsPsrMutation = useResolveDiscrepanciesAsPSR();
 
   const [decision, setDecision] = useState<
     "approve" | "request-changes" | "reject" | null
   >(null);
   const [decisionNotes, setDecisionNotes] = useState("");
   const [showDialog, setShowDialog] = useState(false);
+  const [showDiscrepancyDialog, setShowDiscrepancyDialog] = useState(false);
+  const [discrepancyNotesInput, setDiscrepancyNotesInput] = useState("");
+  const [showDiscrepanciesOnly, setShowDiscrepanciesOnly] = useState(false);
+  const [showPsrResolveDialog, setShowPsrResolveDialog] = useState(false);
+  const [psrResolutions, setPsrResolutions] = useState<
+    Record<number, { is_passed: boolean | null; note: string }>
+  >({});
+  const [psrRationale, setPsrRationale] = useState("");
   const [viewerDocument, setViewerDocument] = useState<{
     url: string;
     title: string;
@@ -201,21 +215,110 @@ export default function ApproveDraftPage() {
 
   useEffect(() => {
     if (!draft) return;
-    const latestFeedback = draft.expert_feedback?.find(
-      (fb: any) => fb.is_latest,
+    const feedbackList = draft.expertFeedback ?? draft.expert_feedback ?? [];
+    const latestFeedback = feedbackList.find(
+      (fb: any) => fb.isLatest ?? fb.is_latest,
     );
-    const psrEntry = latestFeedback?.feedback_detail?.find(
-      (d: any) => d.current_status === "graded" && d.final_decision_status,
+    const feedbackDetails =
+      latestFeedback?.feedbackDetail ?? latestFeedback?.feedback_detail ?? [];
+    const psrEntry = feedbackDetails.find(
+      (d: any) =>
+        (d.currentStatus ?? d.current_status) === "graded" &&
+        (d.finalDecisionStatus ?? d.final_decision_status),
     );
     const existingDecision = normalizeDecision(
-      psrEntry?.final_decision_status,
+      psrEntry?.finalDecisionStatus ?? psrEntry?.final_decision_status,
     );
     setDecision(existingDecision);
+
+    const rs = draft.reviewSummary ?? draft.review_summary;
+    const hasDisc = Boolean(rs?.hasDiscrepancies ?? rs?.has_discrepancies);
+    if (
+      typeof window !== "undefined" &&
+      window.location.search.includes("resolve=1") &&
+      hasDisc
+    ) {
+      setShowPsrResolveDialog(true);
+    }
   }, [draft]);
 
   const handleApprove = () => {
+    if (hasDiscrepancies) {
+      toast.error(
+        "Approval is blocked while checklist discrepancies exist. Request reviewers to resolve them first.",
+      );
+      return;
+    }
     setDecision("approve");
     setShowDialog(true);
+  };
+
+  const handleRequestDiscrepancyResolution = () => {
+    requestDiscrepancyMutation.mutate(
+      {
+        draftId,
+        psr_comments: discrepancyNotesInput,
+      },
+      {
+        onSuccess: () => {
+          toast.success(
+            "Reviewers have been notified to resolve the flagged discrepancies.",
+          );
+          setShowDiscrepancyDialog(false);
+          setDiscrepancyNotesInput("");
+        },
+        onError: (err: any) => {
+          toast.error(
+            err?.message || "Failed to request discrepancy resolution.",
+          );
+        },
+      },
+    );
+  };
+
+  const handleResolveAsPsr = () => {
+    if (!psrRationale.trim()) {
+      toast.error("Please provide a justification rationale for resolving discrepancies.");
+      return;
+    }
+
+    const unresolvedItems = computedDiscrepancyItems.filter((item) =>
+      discrepancyQuestionIdSet.has(item.questionId),
+    );
+    const missing = unresolvedItems.filter(
+      (item) =>
+        psrResolutions[item.questionId]?.is_passed === null ||
+        psrResolutions[item.questionId]?.is_passed === undefined,
+    );
+    if (missing.length > 0) {
+      toast.error("Please select Yes or No for every flagged discrepancy item.");
+      return;
+    }
+
+    const payload = unresolvedItems.map((item) => ({
+      checklist_item_id: item.questionId,
+      is_passed: Boolean(psrResolutions[item.questionId]?.is_passed),
+      note: psrResolutions[item.questionId]?.note || "",
+    }));
+
+    resolveAsPsrMutation.mutate(
+      {
+        draftId,
+        resolutions: payload,
+        rationale: psrRationale.trim(),
+      },
+      {
+        onSuccess: () => {
+          toast.success("Discrepancies resolved by PSR. You may now record your final decision.");
+          setShowPsrResolveDialog(false);
+          setPsrRationale("");
+          setPsrResolutions({});
+        },
+        onError: (err: any) => {
+          toast.error(err?.message || "Failed to resolve discrepancies.");
+        },
+      },
+    );
   };
 
   const handleRequestChanges = () => {
@@ -345,26 +448,40 @@ export default function ApproveDraftPage() {
     );
   }
 
+  const rawExpertFeedbacks =
+    draft.expertFeedback ?? draft.expert_feedback ?? [];
+
   const allFeedbacks =
-    draft.expert_feedback?.flatMap((versionFb: any) =>
-      (versionFb.feedback_detail || []).map((detail: any) => ({
-        ...detail,
-        versionNumber: versionFb.version_number,
-        isLatestVersion: versionFb.is_latest,
-        finalDecisionStatus:
-          detail.finalDecisionStatus ?? detail.final_decision_status,
-        commentGivenAt:
-          detail.commentGivenAt ?? detail.comment_given_at,
-        decisionMadeAt: detail.decisionMadeAt ?? detail.decision_made_at,
-        reviewFile: detail.reviewFile ?? detail.review_file,
-        expertReviewer: {
-          ...detail.expert_reviewer,
-          fullName:
-            detail.expert_reviewer?.full_name ?? detail.expert_reviewer?.fullName,
-          photoUrl:
-            detail.expert_reviewer?.photo_url ?? detail.expert_reviewer?.photoUrl,
+    rawExpertFeedbacks.flatMap((versionFb: any) =>
+      (versionFb.feedbackDetail ?? versionFb.feedback_detail ?? []).map(
+        (detail: any) => {
+          const reviewerObj =
+            detail.expertReviewer ?? detail.expert_reviewer ?? null;
+          return {
+            ...detail,
+            versionNumber:
+              versionFb.versionNumber ?? versionFb.version_number,
+            isLatestVersion: versionFb.isLatest ?? versionFb.is_latest,
+            finalDecisionStatus:
+              detail.finalDecisionStatus ?? detail.final_decision_status,
+            commentGivenAt:
+              detail.commentGivenAt ?? detail.comment_given_at,
+            decisionMadeAt: detail.decisionMadeAt ?? detail.decision_made_at,
+            reviewFile: detail.reviewFile ?? detail.review_file,
+            checklistBreakdown:
+              detail.checklistBreakdown ?? detail.checklist_breakdown ?? [],
+            expertReviewer: reviewerObj
+              ? {
+                ...reviewerObj,
+                fullName:
+                  reviewerObj.fullName ?? reviewerObj.full_name,
+                photoUrl:
+                  reviewerObj.photoUrl ?? reviewerObj.photo_url,
+              }
+              : null,
+          };
         },
-      })),
+      ),
     ) || [];
 
   const isExpertReviewSubmitted = (detail: any) => {
@@ -377,9 +494,9 @@ export default function ApproveDraftPage() {
 
     return Boolean(
       finalStatus &&
-        finalStatus !== "pending" &&
-        finalStatus !== "draft" &&
-        finalStatus !== "unreviewed",
+      finalStatus !== "pending" &&
+      finalStatus !== "draft" &&
+      finalStatus !== "unreviewed",
     );
   };
 
@@ -404,20 +521,114 @@ export default function ApproveDraftPage() {
     "draft";
   const currentStatusLabel = getStatusBadge(currentStatus);
 
-  const latestReviewFeedback = draft.expert_feedback?.find(
-    (fb: any) => fb.is_latest,
+  const latestReviewFeedback = rawExpertFeedbacks.find(
+    (fb: any) => fb.isLatest ?? fb.is_latest,
   );
-  const psrEntry = latestReviewFeedback?.feedback_detail?.find(
-    (d: any) => d.current_status === "graded" && d.final_decision_status,
+  const psrEntry = (
+    latestReviewFeedback?.feedbackDetail ??
+    latestReviewFeedback?.feedback_detail ??
+    []
+  ).find(
+    (d: any) =>
+      (d.currentStatus ?? d.current_status) === "graded" &&
+      (d.finalDecisionStatus ?? d.final_decision_status),
   );
-  const approvalStatus = psrEntry?.final_decision_status ?? null;
+  const approvalStatus =
+    psrEntry?.finalDecisionStatus ?? psrEntry?.final_decision_status ?? null;
   const approvalStatusLabel = getApprovalStatusBadge(
     approvalStatus,
     currentStatus,
   );
 
-  const reviewSummary = draft.review_summary;
-  const conceptNote = draft.concept_note;
+  const reviewSummary = draft.reviewSummary ?? draft.review_summary;
+  const conceptNote = draft.conceptNote ?? draft.concept_note;
+
+  // Detect checklist discrepancies across reviewers on the latest version
+  const discrepancyMap = new Map<
+    number,
+    {
+      questionId: number;
+      questionText: string;
+      responses: Array<{
+        reviewerName: string;
+        fulfillment: "yes" | "no";
+        note?: string | null;
+      }>;
+    }
+  >();
+
+  assignedLatestReviews.forEach((rev: any) => {
+    const reviewerName =
+      rev.expertReviewer?.fullName ??
+      rev.expertReviewer?.full_name ??
+      "Reviewer";
+    (rev.checklistBreakdown ?? rev.checklist_breakdown ?? []).forEach((item: any) => {
+      if (item.fulfillment !== "yes" && item.fulfillment !== "no") return;
+      const qId = Number(item.questionId ?? item.question_id);
+      if (Number.isNaN(qId)) return;
+      const existing = discrepancyMap.get(qId);
+      const entry = {
+        reviewerName,
+        fulfillment: item.fulfillment as "yes" | "no",
+        note: item.reviewerNote ?? item.reviewer_note,
+      };
+      if (existing) {
+        existing.responses.push(entry);
+      } else {
+        discrepancyMap.set(qId, {
+          questionId: qId,
+          questionText:
+            item.questionText ?? item.question_text ?? `Question #${qId}`,
+          responses: [entry],
+        });
+      }
+    });
+  });
+
+  const psrResolutionsMap =
+    reviewSummary?.discrepancyPsrResolutions ??
+    reviewSummary?.discrepancy_psr_resolutions ??
+    {};
+
+  const computedDiscrepancyItems = Array.from(discrepancyMap.values()).filter(
+    (entry) => {
+      if (Object.prototype.hasOwnProperty.call(psrResolutionsMap, String(entry.questionId))) {
+        return false;
+      }
+      const outcomes = new Set(entry.responses.map((r) => r.fulfillment));
+      return outcomes.size > 1;
+    },
+  );
+
+  const rawServerDiscrepancyIds =
+    reviewSummary?.discrepancyQuestionIds ??
+    reviewSummary?.discrepancy_question_ids;
+  const serverDiscrepancyIds: number[] = Array.isArray(rawServerDiscrepancyIds)
+    ? rawServerDiscrepancyIds.map(Number)
+    : [];
+  const discrepancyQuestionIdSet = new Set<number>([
+    ...serverDiscrepancyIds,
+    ...computedDiscrepancyItems.map((d) => d.questionId),
+  ]);
+  const hasDiscrepancies =
+    Boolean(
+      reviewSummary?.hasDiscrepancies ?? reviewSummary?.has_discrepancies,
+    ) || computedDiscrepancyItems.length > 0;
+  const discrepancyCount = Math.max(
+    Number(
+      reviewSummary?.discrepancyCount ?? reviewSummary?.discrepancy_count ?? 0,
+    ),
+    discrepancyQuestionIdSet.size,
+  );
+  const discrepancyResolutionRequested = Boolean(
+    reviewSummary?.discrepancyResolutionRequested ??
+    reviewSummary?.discrepancy_resolution_requested,
+  );
+  const discrepancyResolvedByPsr = Boolean(
+    (reviewSummary?.discrepancyResolvedByPsr ??
+      reviewSummary?.discrepancy_resolved_by_psr) &&
+    !hasDiscrepancies,
+  );
 
   return (
     <PageContainer
@@ -434,7 +645,7 @@ export default function ApproveDraftPage() {
     >
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         {/* Left Sidebar: Decision Actions */}
-        <div className="lg:col-span-4 space-y-6 sticky top-6">
+        <div className="lg:col-span-4 min-w-0 space-y-6 lg:sticky lg:top-6">
           {!hasReviewerFeedback ? (
             <Card className="shadow-sm border-yellow-200 bg-yellow-50/50">
               <CardHeader className="border-b bg-muted/30 pb-4">
@@ -489,8 +700,8 @@ export default function ApproveDraftPage() {
                         Avg Score
                       </p>
                       <p className="text-lg font-bold">
-                        {reviewSummary.average_score != null
-                          ? `${reviewSummary.average_score}%`
+                        {(reviewSummary.averageScore ?? reviewSummary.average_score) != null
+                          ? `${reviewSummary.averageScore ?? reviewSummary.average_score}%`
                           : "—"}
                       </p>
                     </div>
@@ -499,7 +710,7 @@ export default function ApproveDraftPage() {
                         Review Status
                       </p>
                       <div>
-                        {reviewSummary.is_complete ? (
+                        {(reviewSummary.isComplete ?? reviewSummary.is_complete) ? (
                           <Badge className="bg-green-100 text-green-700 border-green-200 border">
                             <CheckCircle2 className="mr-1 h-3 w-3" /> Complete
                           </Badge>
@@ -513,22 +724,72 @@ export default function ApproveDraftPage() {
                   </div>
                 )}
 
+                {discrepancyResolvedByPsr && (
+                  <div className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50/80 p-4 text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">
+                          Discrepancies Resolved by PSR
+                        </p>
+                        {reviewSummary?.discrepancy_resolution_rationale ? (
+                          <p className="text-xs leading-relaxed text-emerald-900/80 dark:text-emerald-200/80">
+                            Rationale: {reviewSummary.discrepancy_resolution_rationale}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {hasDiscrepancies && (
+                  <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">
+                          Discrepancies Detected ({discrepancyCount})
+                        </p>
+                        <p className="text-xs leading-relaxed text-amber-900/80 dark:text-amber-200/80">
+                          Reviewers gave conflicting Yes/No answers on{" "}
+                          {discrepancyCount} checklist item
+                          {discrepancyCount === 1 ? "" : "s"}. Approval is
+                          blocked until reviewers resolve the flagged
+                          discrepancies.
+                        </p>
+                        {discrepancyResolutionRequested && (
+                          <Badge className="mt-1 bg-amber-200/80 text-amber-900 border-amber-300 border text-[10px]">
+                            <Clock className="mr-1 h-3 w-3" /> Resolution
+                            Requested — Awaiting Reviewers
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-col gap-3">
                   <button
+                    type="button"
+                    disabled={hasDiscrepancies}
                     onClick={handleApprove}
                     className={cn(
                       "flex items-start text-left w-full p-4 rounded-xl border transition-all duration-200 group relative overflow-hidden",
-                      decision === "approve"
-                        ? "border-primary/50 bg-primary/10 shadow-sm ring-1 ring-primary/50 dark:bg-primary/10"
-                        : "border-border hover:border-primary/50 hover:bg-muted/50",
+                      hasDiscrepancies
+                        ? "border-border bg-muted/40 opacity-60 cursor-not-allowed"
+                        : decision === "approve"
+                          ? "border-primary/50 bg-primary/10 shadow-sm ring-1 ring-primary/50 dark:bg-primary/10"
+                          : "border-border hover:border-primary/50 hover:bg-muted/50",
                     )}
                   >
                     <div
                       className={cn(
                         "p-2 rounded-lg shrink-0 transition-colors duration-200",
-                        decision === "approve"
-                          ? "bg-primary text-white"
-                          : "bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary group-hover:bg-primary/20 dark:group-hover:bg-primary/30",
+                        hasDiscrepancies
+                          ? "bg-muted text-muted-foreground"
+                          : decision === "approve"
+                            ? "bg-primary text-white"
+                            : "bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary group-hover:bg-primary/20 dark:group-hover:bg-primary/30",
                       )}
                     >
                       <CheckCircle2 className="h-5 w-5" />
@@ -538,10 +799,62 @@ export default function ApproveDraftPage() {
                         Approve Draft
                       </span>
                       <span className="block text-xs text-muted-foreground mt-0.5">
-                        Ready for repository registration.
+                        {hasDiscrepancies
+                          ? "Blocked until reviewer discrepancies are resolved."
+                          : "Ready for repository registration."}
                       </span>
                     </div>
                   </button>
+
+                  {hasDiscrepancies && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={discrepancyResolutionRequested}
+                        onClick={() => setShowDiscrepancyDialog(true)}
+                        className={cn(
+                          "flex items-start text-left w-full p-4 rounded-xl border transition-all duration-200",
+                          discrepancyResolutionRequested
+                            ? "border-amber-200 bg-amber-50/40 opacity-60 cursor-not-allowed dark:border-amber-800/40 dark:bg-amber-950/10"
+                            : "border-amber-400 bg-amber-50/70 hover:bg-amber-100/70 cursor-pointer dark:border-amber-600/60 dark:bg-amber-950/20 dark:hover:bg-amber-950/40",
+                        )}
+                      >
+                        <div className="p-2 rounded-lg shrink-0 bg-amber-500 text-white">
+                          <AlertTriangle className="h-5 w-5" />
+                        </div>
+                        <div className="ml-3">
+                          <span className="block text-sm font-semibold text-foreground">
+                            {discrepancyResolutionRequested
+                              ? "Resolution Requested — Waiting"
+                              : "Request Reviewers to Fix Discrepancies"}
+                          </span>
+                          <span className="block text-xs text-muted-foreground mt-0.5">
+                            {discrepancyResolutionRequested
+                              ? `Waiting for reviewers to update the ${discrepancyCount} flagged item${discrepancyCount === 1 ? "" : "s"}.`
+                              : `Notify reviewers to edit only the ${discrepancyCount} flagged item${discrepancyCount === 1 ? "" : "s"}.`}
+                          </span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowPsrResolveDialog(true)}
+                        className="flex items-start text-left w-full p-4 rounded-xl border border-primary/40 bg-primary/5 hover:bg-primary/10 transition-all duration-200 cursor-pointer"
+                      >
+                        <div className="p-2 rounded-lg shrink-0 bg-primary text-primary-foreground">
+                          <ClipboardCheck className="h-5 w-5" />
+                        </div>
+                        <div className="ml-3">
+                          <span className="block text-sm font-semibold text-foreground">
+                            Resolve Discrepancies as PSR
+                          </span>
+                          <span className="block text-xs text-muted-foreground mt-0.5">
+                            Settle flagged items directly with a required justification note.
+                          </span>
+                        </div>
+                      </button>
+                    </>
+                  )}
 
                   <button
                     onClick={handleRequestChanges}
@@ -631,19 +944,125 @@ export default function ApproveDraftPage() {
         </div>
 
         {/* Main Content: Reviewer Assessments */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 min-w-0 space-y-6">
+          {hasDiscrepancies && computedDiscrepancyItems.length > 0 && (
+            <Card className="shadow-sm border-amber-300 bg-amber-50/40 dark:border-amber-700/60 dark:bg-amber-950/15">
+              <CardHeader className="border-b border-amber-200/70 pb-4 dark:border-amber-800/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-lg flex items-center gap-2 text-amber-950 dark:text-amber-100">
+                    <AlertTriangle className="h-5 w-5 text-amber-600" />
+                    Checklist Discrepancies ({computedDiscrepancyItems.length})
+                  </CardTitle>
+                  <Badge className="bg-amber-100 text-amber-800 border-amber-300 border">
+                    {discrepancyResolutionRequested
+                      ? "Resolution Requested"
+                      : "Action Required"}
+                  </Badge>
+                </div>
+                <CardDescription className="text-amber-900/80 dark:text-amber-200/80">
+                  Reviewers disagreed on the following checklist criteria. Request
+                  reviewers to reconcile only these flagged items before
+                  approving.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-5 space-y-4">
+                {computedDiscrepancyItems.map((disc) => (
+                  <div
+                    key={disc.questionId}
+                    className="rounded-xl border border-amber-200 bg-background p-4 space-y-3 dark:border-amber-800/50"
+                  >
+                    <p className="text-sm font-semibold text-foreground">
+                      {disc.questionText}
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {disc.responses.map((resp, rIdx) => (
+                        <div
+                          key={rIdx}
+                          className="rounded-lg border bg-muted/20 p-2.5 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold truncate">
+                              {resp.reviewerName}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-[10px] px-1.5 py-0",
+                                resp.fulfillment === "yes"
+                                  ? "bg-green-100 text-green-700 border-green-200"
+                                  : "bg-red-100 text-red-700 border-red-200",
+                              )}
+                            >
+                              {resp.fulfillment === "yes" ? "Yes" : "No"}
+                            </Badge>
+                          </div>
+                          {resp.note ? (
+                            <p className="text-xs text-muted-foreground italic">
+                              "{resp.note}"
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           <Card className="shadow-sm border-primary/10">
             <CardHeader className="border-b bg-muted/30 pb-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                Reviewer Assessments
-              </CardTitle>
-              <CardDescription>
-                Detailed feedback from assigned experts
-              </CardDescription>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    Reviewer Assessments
+                  </CardTitle>
+                  <CardDescription>
+                    Detailed feedback from assigned experts
+                  </CardDescription>
+                </div>
+                {discrepancyResolvedByPsr && (
+                  <div className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50/80 p-4 text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">
+                          Discrepancies Resolved by PSR
+                        </p>
+                        {reviewSummary?.discrepancy_resolution_rationale ? (
+                          <p className="text-xs leading-relaxed text-emerald-900/80 dark:text-emerald-200/80">
+                            Rationale: {reviewSummary.discrepancy_resolution_rationale}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {hasDiscrepancies && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={showDiscrepanciesOnly ? "default" : "outline"}
+                    onClick={() => setShowDiscrepanciesOnly((prev) => !prev)}
+                    className={cn(
+                      "h-8 text-xs font-semibold",
+                      showDiscrepanciesOnly
+                        ? "bg-amber-600 hover:bg-amber-700 text-white"
+                        : "border-amber-400 text-amber-800 hover:bg-amber-50",
+                    )}
+                  >
+                    <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
+                    {showDiscrepanciesOnly
+                      ? `Showing Discrepancies (${discrepancyCount})`
+                      : `Filter Discrepancies (${discrepancyCount})`}
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="pt-6">
-              <div className="space-y-6 pr-2">
+              <div className="space-y-4 sm:space-y-6">
                 {allFeedbacks.length > 0 ? (
                   allFeedbacks.map((review: any, idx: number) => {
                     const reviewerName =
@@ -656,11 +1075,11 @@ export default function ApproveDraftPage() {
                     return (
                       <div
                         key={idx}
-                        className="group relative border rounded-xl p-5 hover:border-primary/30 hover:bg-muted/5 transition-all duration-300"
+                        className="group relative border rounded-xl p-4 sm:p-5 hover:border-primary/30 hover:bg-muted/5 transition-all duration-300"
                       >
                         <div className="flex flex-col gap-4">
                           {/* Header: Reviewer & Recommendation */}
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="flex items-start gap-3 flex-1 min-w-0">
                               <Avatar className="h-10 w-10 shrink-0 border-2 border-background shadow-sm ring-1 ring-border/50">
                                 {reviewerPhoto && (
@@ -679,7 +1098,7 @@ export default function ApproveDraftPage() {
                               </Avatar>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <p className="font-black text-sm text-foreground">
+                                  <p className="font-black text-sm text-foreground break-words">
                                     {displayReviewerName}
                                   </p>
                                   <Badge
@@ -696,7 +1115,7 @@ export default function ApproveDraftPage() {
                               </div>
                             </div>
 
-                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
                               <div className="flex items-center gap-2">
                                 {getRecommendationBadge(review.finalDecisionStatus, {
                                   pendingWhenMissing: true,
@@ -705,9 +1124,9 @@ export default function ApproveDraftPage() {
                               <p className="text-[10px] text-muted-foreground font-medium">
                                 {isExpertReviewSubmitted(review)
                                   ? formatTimestamp(
-                                      review.decisionMadeAt ??
-                                        review.commentGivenAt,
-                                    )
+                                    review.decisionMadeAt ??
+                                    review.commentGivenAt,
+                                  )
                                   : "Awaiting review"}
                               </p>
                             </div>
@@ -722,41 +1141,82 @@ export default function ApproveDraftPage() {
                           </div>
 
                           {/* Checklist Breakdown */}
-                          {review.checklist_breakdown?.length > 0 && (
+                          {(review.checklistBreakdown ?? review.checklist_breakdown)?.length > 0 && (
                             <div className="pt-3 mt-1 border-t border-border/50 space-y-2">
                               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">
                                 Checklist Breakdown
                               </p>
                               <div className="grid gap-2">
-                                {review.checklist_breakdown.map(
-                                  (item: any, bIdx: number) => (
-                                    <div
-                                      key={bIdx}
-                                      className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30"
-                                    >
-                                      <span className="truncate max-w-[70%]">
-                                        {item.question_text}
-                                      </span>
-                                      <Badge
-                                        variant="outline"
+                                {(review.checklistBreakdown ?? review.checklist_breakdown)
+                                  .filter((item: any) =>
+                                    showDiscrepanciesOnly
+                                      ? Boolean(
+                                        item.hasDiscrepancy ??
+                                        item.has_discrepancy,
+                                      ) ||
+                                      discrepancyQuestionIdSet.has(
+                                        Number(
+                                          item.questionId ?? item.question_id,
+                                        ),
+                                      )
+                                      : true,
+                                  )
+                                  .map((item: any, bIdx: number) => {
+                                    const itemHasDiscrepancy =
+                                      Boolean(
+                                        item.hasDiscrepancy ??
+                                        item.has_discrepancy,
+                                      ) ||
+                                      discrepancyQuestionIdSet.has(
+                                        Number(
+                                          item.questionId ?? item.question_id,
+                                        ),
+                                      );
+                                    return (
+                                      <div
+                                        key={bIdx}
                                         className={cn(
-                                          "text-[9px] px-1.5 py-0",
-                                          item.fulfillment === "yes"
-                                            ? "bg-green-100 text-green-700 border-green-200"
-                                            : item.fulfillment === "no"
-                                              ? "bg-red-100 text-red-700 border-red-200"
-                                              : "bg-slate-100 text-slate-600 border-slate-200",
+                                          "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs p-2.5 rounded-lg",
+                                          itemHasDiscrepancy
+                                            ? "bg-amber-50/80 border-2 border-amber-500 dark:bg-amber-950/30 dark:border-amber-600"
+                                            : "bg-muted/30",
                                         )}
                                       >
-                                        {item.fulfillment === "yes"
-                                          ? "Pass"
-                                          : item.fulfillment === "no"
-                                            ? "Fail"
-                                            : "Pending"}
-                                      </Badge>
-                                    </div>
-                                  ),
-                                )}
+                                        <span className="min-w-0 flex-1 break-words leading-relaxed">
+                                          {item.questionText ?? item.question_text}
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                          {itemHasDiscrepancy && (
+                                            <Badge
+                                              variant="outline"
+                                              className="text-[9px] px-1.5 py-0 bg-amber-100 text-amber-800 border-amber-300"
+                                            >
+                                              <AlertTriangle className="mr-1 h-2.5 w-2.5" />
+                                              Discrepancy
+                                            </Badge>
+                                          )}
+                                          <Badge
+                                            variant="outline"
+                                            className={cn(
+                                              "text-[9px] px-1.5 py-0",
+                                              item.fulfillment === "yes"
+                                                ? "bg-green-100 text-green-700 border-green-200"
+                                                : item.fulfillment === "no"
+                                                  ? "bg-red-100 text-red-700 border-red-200"
+                                                  : "bg-slate-100 text-slate-600 border-slate-200",
+                                            )}
+                                          >
+                                            {item.fulfillment === "yes"
+                                              ? "Pass"
+                                              : item.fulfillment === "no"
+                                                ? "Fail"
+                                                : "Pending"}
+                                          </Badge>
+                                        </div>
+                                      </div>
+                                    );
+                                  },
+                                  )}
                               </div>
                             </div>
                           )}
@@ -816,11 +1276,11 @@ export default function ApproveDraftPage() {
             className={cn(
               "p-6 pb-4 border-b",
               decision === "approve" &&
-                "bg-primary/10 dark:bg-primary/10 border-primary/10 dark:border-primary/20",
+              "bg-primary/10 dark:bg-primary/10 border-primary/10 dark:border-primary/20",
               decision === "request-changes" &&
-                "bg-yellow-50/50 dark:bg-yellow-500/10 border-yellow-100 dark:border-yellow-500/20",
+              "bg-yellow-50/50 dark:bg-yellow-500/10 border-yellow-100 dark:border-yellow-500/20",
               decision === "reject" &&
-                "bg-red-50/50 dark:bg-red-500/10 border-red-100 dark:border-red-500/20",
+              "bg-red-50/50 dark:bg-red-500/10 border-red-100 dark:border-red-500/20",
             )}
           >
             <DialogHeader>
@@ -880,11 +1340,11 @@ export default function ApproveDraftPage() {
               className={cn(
                 "shadow-sm font-semibold",
                 decision === "approve" &&
-                  "bg-primary hover:bg-primary/80 text-white",
+                "bg-primary hover:bg-primary/80 text-white",
                 decision === "request-changes" &&
-                  "bg-yellow-600 hover:bg-yellow-700 text-white",
+                "bg-yellow-600 hover:bg-yellow-700 text-white",
                 decision === "reject" &&
-                  "bg-red-600 hover:bg-red-700 text-white",
+                "bg-red-600 hover:bg-red-700 text-white",
               )}
             >
               {approveMutation.isPending ? (
@@ -907,6 +1367,207 @@ export default function ApproveDraftPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Discrepancy Resolution Request Dialog */}
+      <Dialog
+        open={showDiscrepancyDialog}
+        onOpenChange={setShowDiscrepancyDialog}
+      >
+        <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden gap-0">
+          <div className="p-6 pb-4 border-b bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/70">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg">
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                Request Discrepancy Resolution
+              </DialogTitle>
+              <p className="pt-2 text-foreground/80 leading-relaxed text-sm">
+                Assigned reviewers will be notified to review and edit only the{" "}
+                {discrepancyCount} flagged checklist item
+                {discrepancyCount === 1 ? "" : "s"} where responses conflict.
+              </p>
+            </DialogHeader>
+          </div>
+
+          <div className="p-6 space-y-4 bg-background">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold text-foreground">
+                  Instructions for Reviewers
+                </label>
+                <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold bg-muted px-2 py-0.5 rounded-full">
+                  Optional
+                </span>
+              </div>
+              <Textarea
+                placeholder="Explain what reviewers should re-check on the flagged items..."
+                value={discrepancyNotesInput}
+                onChange={(e) => setDiscrepancyNotesInput(e.target.value)}
+                className="min-h-[110px] resize-none focus-visible:ring-amber-500/50 shadow-sm"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="p-4 border-t gap-2 sm:gap-0 bg-muted/10">
+            <Button
+              variant="ghost"
+              onClick={() => setShowDiscrepancyDialog(false)}
+              className="hover:bg-muted/50 font-medium"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRequestDiscrepancyResolution}
+              disabled={requestDiscrepancyMutation.isPending}
+              className="bg-amber-600 hover:bg-amber-700 text-white shadow-sm font-semibold"
+            >
+              {requestDiscrepancyMutation.isPending
+                ? "Sending Request..."
+                : "Send Request to Reviewers"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Resolve Discrepancies as PSR Modal */}
+      <Dialog
+        open={showPsrResolveDialog}
+        onOpenChange={setShowPsrResolveDialog}
+      >
+        <DialogContent className="w-[95vw] max-w-[640px] max-h-[85vh] flex flex-col p-0 overflow-hidden gap-0">
+          <div className="p-6 pb-4 border-b bg-primary/5 border-primary/15">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg">
+                <ClipboardCheck className="h-5 w-5 text-primary" />
+                Resolve Discrepancies as PSR (Tie-Breaker)
+              </DialogTitle>
+              <DialogDescription className="pt-1.5 text-foreground/80 leading-relaxed text-xs">
+                Original reviewer answers are preserved in the audit trail. Select
+                PSR&apos;s final determination for each conflicting item and provide
+                a mandatory justification rationale.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+
+          <div className="p-6 space-y-5 overflow-y-auto bg-background flex-1">
+            {computedDiscrepancyItems
+              .filter((item) => discrepancyQuestionIdSet.has(item.questionId))
+              .map((disc) => {
+                const currentChoice = psrResolutions[disc.questionId]?.is_passed;
+                return (
+                  <div
+                    key={disc.questionId}
+                    className="rounded-xl border border-amber-300 bg-amber-50/30 p-4 space-y-3 dark:border-amber-700/60 dark:bg-amber-950/15"
+                  >
+                    <p className="text-sm font-semibold text-foreground">
+                      {disc.questionText}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {disc.responses.map((resp, idx) => (
+                        <Badge
+                          key={idx}
+                          variant="outline"
+                          className={cn(
+                            "text-[11px] px-2 py-0.5",
+                            resp.fulfillment === "yes"
+                              ? "bg-green-50 text-green-700 border-green-200"
+                              : "bg-red-50 text-red-700 border-red-200",
+                          )}
+                        >
+                          {resp.reviewerName}:{" "}
+                          {resp.fulfillment === "yes" ? "Yes" : "No"}
+                        </Badge>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="text-xs font-semibold text-muted-foreground mr-1">
+                        PSR Decision:
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={currentChoice === true ? "default" : "outline"}
+                        onClick={() =>
+                          setPsrResolutions((prev) => ({
+                            ...prev,
+                            [disc.questionId]: {
+                              is_passed: true,
+                              note: prev[disc.questionId]?.note || "",
+                            },
+                          }))
+                        }
+                        className={cn(
+                          "h-7 text-xs",
+                          currentChoice === true &&
+                          "bg-emerald-600 hover:bg-emerald-700 text-white",
+                        )}
+                      >
+                        Yes
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={currentChoice === false ? "default" : "outline"}
+                        onClick={() =>
+                          setPsrResolutions((prev) => ({
+                            ...prev,
+                            [disc.questionId]: {
+                              is_passed: false,
+                              note: prev[disc.questionId]?.note || "",
+                            },
+                          }))
+                        }
+                        className={cn(
+                          "h-7 text-xs",
+                          currentChoice === false &&
+                          "bg-red-600 hover:bg-red-700 text-white",
+                        )}
+                      >
+                        No
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold text-foreground">
+                  Justification Rationale <span className="text-destructive">*</span>
+                </label>
+                <span className="text-[10px] text-destructive uppercase tracking-wider font-bold">
+                  Required
+                </span>
+              </div>
+              <Textarea
+                placeholder="Explain why PSR is settling these discrepancies directly (recorded in the audit trail)..."
+                value={psrRationale}
+                onChange={(e) => setPsrRationale(e.target.value)}
+                className="min-h-[100px] resize-none shadow-sm"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="p-4 border-t flex flex-col-reverse sm:flex-row sm:justify-end gap-2 bg-muted/10">
+            <Button
+              variant="ghost"
+              onClick={() => setShowPsrResolveDialog(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleResolveAsPsr}
+              disabled={resolveAsPsrMutation.isPending}
+              className="w-full sm:w-auto font-semibold"
+            >
+              {resolveAsPsrMutation.isPending
+                ? "Saving Resolution..."
+                : "Confirm PSR Resolution"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <PdfViewerDialog
         isOpen={!!viewerDocument}
         onOpenChange={(open) => !open && setViewerDocument(null)}

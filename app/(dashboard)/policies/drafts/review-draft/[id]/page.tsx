@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Download,
   AlertCircle,
+  AlertTriangle,
   Copy,
   Check,
   Building2,
@@ -183,6 +184,8 @@ export default function ReviewDraftDetailPage() {
             passed: isPassed,
             pending: isPending,
             feedback: chk.reviewerNote || chk.reviewer_note || "",
+            hasDiscrepancy: Boolean(chk.hasDiscrepancy ?? chk.has_discrepancy),
+            psrResolution: chk.psrResolution ?? chk.psr_resolution ?? null,
           };
         });
 
@@ -365,9 +368,14 @@ export default function ReviewDraftDetailPage() {
   }
 
   const fileUrl = resolveFileUrl(draft.url);
-  const canEvaluateChecklist = ["under_review", "review_completed"].includes(
-    draft.status,
+  const reviewSummaryData = rawDraft?.reviewSummary ?? rawDraft?.review_summary;
+  const hasDiscrepancyResolutionRequest = Boolean(
+    reviewSummaryData?.discrepancyResolutionRequested ??
+      reviewSummaryData?.discrepancy_resolution_requested,
   );
+  const canEvaluateChecklist =
+    ["under_review", "review_completed"].includes(draft.status) ||
+    hasDiscrepancyResolutionRequest;
 
   return (
     <PageContainer
@@ -459,17 +467,73 @@ export default function ReviewDraftDetailPage() {
             </Link>
           </Button>
 
-          {canEvaluateChecklist && (
-            <Button asChild size="sm" className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold whitespace-nowrap shrink-0">
-              <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
-                <ClipboardCheck className="h-4 w-4" />
-                <span>Evaluate Checklist</span>
-              </Link>
-            </Button>
-          )}
+          {canEvaluateChecklist && (() => {
+            const rs = rawDraft?.reviewSummary ?? rawDraft?.review_summary;
+            const discReq = Boolean(rs?.discrepancyResolutionRequested ?? rs?.discrepancy_resolution_requested);
+            return (
+              <Button
+                asChild
+                size="sm"
+                className={cn(
+                  "rounded-xl h-9 gap-1.5 shadow-xs font-semibold whitespace-nowrap shrink-0",
+                  discReq && "bg-amber-600 hover:bg-amber-700 text-white",
+                )}
+              >
+                <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
+                  {discReq ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <ClipboardCheck className="h-4 w-4" />
+                  )}
+                  <span>
+                    {discReq ? "Resolve Discrepancies" : "Evaluate Checklist"}
+                  </span>
+                </Link>
+              </Button>
+            );
+          })()}
         </div>
       }
     >
+      {(() => {
+        const rs = rawDraft?.reviewSummary ?? rawDraft?.review_summary;
+        const discReq = Boolean(rs?.discrepancyResolutionRequested ?? rs?.discrepancy_resolution_requested);
+        const discCount = Number(rs?.discrepancyCount ?? rs?.discrepancy_count ?? 0);
+        const discNotes = rs?.discrepancyNotes ?? rs?.discrepancy_notes ?? "";
+        if (!discReq) return null;
+        return (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-amber-400 bg-amber-50/80 p-4 dark:border-amber-600/70 dark:bg-amber-950/25">
+            <div className="space-y-1">
+              <p className="flex items-center gap-2 text-sm font-bold text-amber-950 dark:text-amber-100">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                Discrepancy Resolution Requested ({discCount || "Flagged"} Item
+                {discCount === 1 ? "" : "s"})
+              </p>
+              <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+                PSR flagged conflicting responses on this draft. Please review and update only the flagged checklist items.
+              </p>
+              {discNotes ? (
+                <p className="text-xs text-foreground mt-1">
+                  <span className="font-semibold">PSR Note: </span>
+                  {discNotes}
+                </p>
+              ) : null}
+            </div>
+            {canEvaluateChecklist && (
+              <Button
+                asChild
+                size="sm"
+                className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+              >
+                <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
+                  <AlertTriangle className="mr-1.5 h-4 w-4" />
+                  Resolve Flagged Discrepancies
+                </Link>
+              </Button>
+            )}
+          </div>
+        );
+      })()}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
         {/* ── Left Column: Modern Tabs System (Blind Review Protected) ────────── */}
         <div className="space-y-6 min-w-0">
@@ -528,21 +592,54 @@ export default function ReviewDraftDetailPage() {
                 )}
               </div>
 
-              {canEvaluateChecklist ? (
-                <Button
-                  asChild
-                  className="w-full h-9 rounded-xl text-xs font-semibold gap-1.5 shadow-xs"
-                >
-                  <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
-                    <ClipboardCheck className="h-4 w-4" />
-                    <span>{myActiveReview?.status === "completed" ? "Update Evaluation" : "Complete Review Checklist"}</span>
-                  </Link>
-                </Button>
-              ) : (
-                <p className="text-xs text-muted-foreground text-center">
-                  Checklist evaluation is closed for this draft.
-                </p>
-              )}
+              {(() => {
+                const rs = rawDraft?.reviewSummary ?? rawDraft?.review_summary;
+                const discReq = Boolean(rs?.discrepancyResolutionRequested ?? rs?.discrepancy_resolution_requested);
+                const discCount = Number(rs?.discrepancyCount ?? rs?.discrepancy_count ?? 0);
+                return (
+                  <>
+                    {discReq && (
+                      <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/25 dark:text-amber-100">
+                        <p className="font-bold flex items-center gap-1.5">
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                          {discCount || "Flagged"} Discrepanc{discCount === 1 ? "y" : "ies"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-amber-900/80 dark:text-amber-200/80">
+                          Only flagged items are unlocked for editing.
+                        </p>
+                      </div>
+                    )}
+                    {canEvaluateChecklist ? (
+                      <Button
+                        asChild
+                        className={cn(
+                          "w-full h-9 rounded-xl text-xs font-semibold gap-1.5 shadow-xs",
+                          discReq && "bg-amber-600 hover:bg-amber-700 text-white",
+                        )}
+                      >
+                        <Link href={`/policies/drafts/review-draft/${draft.id}/review`}>
+                          {discReq ? (
+                            <AlertTriangle className="h-4 w-4" />
+                          ) : (
+                            <ClipboardCheck className="h-4 w-4" />
+                          )}
+                          <span>
+                            {discReq
+                              ? "Fix Flagged Discrepancies"
+                              : myActiveReview?.status === "completed"
+                                ? "Update Evaluation"
+                                : "Complete Review Checklist"}
+                          </span>
+                        </Link>
+                      </Button>
+                    ) : (
+                      <p className="text-xs text-muted-foreground text-center">
+                        Checklist evaluation is closed for this draft.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
             </CardContent>
           </Card>
 
