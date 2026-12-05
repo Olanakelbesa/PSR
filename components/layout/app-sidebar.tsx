@@ -364,12 +364,6 @@ export const navigationGroups: NavGroup[] = [
     label: "ADMINISTRATION",
     items: [
       {
-        label: "Organizations",
-        href: "/organizations",
-        icon: Building2,
-        permissions: [PERMISSIONS.SETTING_VIEW_ORGANIZATION],
-      },
-      {
         label: "Contact Messages",
         href: "/contact-messages",
         icon: Mail,
@@ -413,6 +407,16 @@ export const navigationGroups: NavGroup[] = [
             href: "/settings/audit-logs",
             icon: History,
             permissions: [...PERMISSION_GROUPS.AUDIT_LOGS],
+          },
+          {
+            label: "Organizations & Units",
+            href: "/settings/organizations",
+            icon: Building2,
+            permissions: [
+              PERMISSIONS.SETTING_VIEW_ORGANIZATION,
+              ...PERMISSION_GROUPS.SETTINGS_ACCESS,
+            ],
+            matchPrefixes: ["/organizations"],
           },
           {
             label: "Office Management",

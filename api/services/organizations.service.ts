@@ -277,3 +277,106 @@ export async function deleteOrganizationType(id: string | number): Promise<void>
     `${API_ENDPOINTS.REFERENCE.ORGANIZATION_TYPES}${id}/`,
   );
 }
+
+// ─── Units ────────────────────────────────────────────────────────────────────
+
+function normalizeUnit(raw: Record<string, unknown>) {
+  const orgValue = raw.organization;
+  const orgId =
+    typeof orgValue === "object" && orgValue !== null && "id" in orgValue
+      ? Number((orgValue as { id: unknown }).id)
+      : Number(orgValue ?? 0);
+  const orgName =
+    typeof orgValue === "object" && orgValue !== null && "name" in orgValue
+      ? String((orgValue as { name?: unknown }).name ?? "")
+      : ((raw.organizationName ?? raw.organization_name ?? undefined) as string | undefined);
+
+  return {
+    id: Number(raw.id),
+    name: String(raw.name ?? ""),
+    organization: orgId,
+    organizationName: orgName,
+    description: (raw.description as string | null | undefined) ?? null,
+  };
+}
+
+function parseUnitPayload(payload: unknown) {
+  const root = (payload ?? {}) as Record<string, unknown>;
+  const item = (root.data ?? payload) as Record<string, unknown>;
+  return normalizeUnit(item);
+}
+
+function toUnitWritePayload(input: CreateUnitInput | UpdateUnitInput) {
+  const payload: Record<string, unknown> = {};
+  if (input.name !== undefined) payload.name = input.name;
+  if (input.organization !== undefined) {
+    payload.organization = Number(input.organization);
+  }
+  if (input.description !== undefined) {
+    payload.description = input.description || null;
+  }
+  return payload;
+}
+
+export const UnitSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  organization: z.number(),
+  organizationName: z.string().optional(),
+  description: z.string().nullable().optional(),
+});
+
+export type Unit = z.infer<typeof UnitSchema>;
+
+export interface CreateUnitInput {
+  name: string;
+  organization: number | string;
+  description?: string;
+}
+
+export interface UpdateUnitInput {
+  name?: string;
+  organization?: number | string;
+  description?: string;
+}
+
+export async function getUnitsList(params?: {
+  search?: string;
+  limit?: number;
+  page?: number;
+  organization?: string | number;
+}) {
+  const res = await apiClient.get(API_ENDPOINTS.REFERENCE.UNITS, { params });
+  const normalized = normalizeListResponse(res.data);
+  return {
+    data: z.array(UnitSchema).parse(
+      normalized.data.map((item) =>
+        normalizeUnit(item as Record<string, unknown>),
+      ),
+    ),
+    meta: normalized.meta,
+  };
+}
+
+export async function createUnit(input: CreateUnitInput): Promise<Unit> {
+  const res = await apiClient.post(
+    API_ENDPOINTS.REFERENCE.UNITS,
+    toUnitWritePayload(input),
+  );
+  return UnitSchema.parse(parseUnitPayload(res.data));
+}
+
+export async function updateUnit(
+  id: string | number,
+  input: UpdateUnitInput,
+): Promise<Unit> {
+  const res = await apiClient.patch(
+    `${API_ENDPOINTS.REFERENCE.UNITS}${id}/`,
+    toUnitWritePayload(input),
+  );
+  return UnitSchema.parse(parseUnitPayload(res.data));
+}
+
+export async function deleteUnit(id: string | number): Promise<void> {
+  await apiClient.delete(`${API_ENDPOINTS.REFERENCE.UNITS}${id}/`);
+}

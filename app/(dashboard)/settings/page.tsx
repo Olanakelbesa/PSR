@@ -35,9 +35,12 @@ export default function SettingsHubPage() {
   const canManageUsers = hasAny([...PERMISSION_GROUPS.USER_MANAGEMENT]);
   const canViewAuditLogs = hasAny([...PERMISSION_GROUPS.AUDIT_LOGS]);
   const canViewTaxonomy = hasAny([...PERMISSION_GROUPS.SETTINGS_ACCESS]);
+  const canViewOrganizations =
+    hasPermission(PERMISSIONS.SETTING_VIEW_ORGANIZATION) || canViewTaxonomy;
 
   const showAccessControl = canManageUsers;
-  const showAdminLinks = showAccessControl || canViewAuditLogs || canViewTaxonomy;
+  const showAdminLinks =
+    showAccessControl || canViewAuditLogs || canViewTaxonomy || canViewOrganizations;
 
   const tabsList = useMemo(() => {
     const tabs = [
@@ -106,6 +109,14 @@ export default function SettingsHubPage() {
                     title="Audit logs"
                     description="Review system activity and document events."
                     icon={History}
+                  />
+                )}
+                {canViewOrganizations && (
+                  <AdminLink
+                    href="/settings/organizations"
+                    title="Organizations & Units"
+                    description="Manage institutions, organization types, and their units."
+                    icon={Building2}
                   />
                 )}
                 {canViewTaxonomy && (

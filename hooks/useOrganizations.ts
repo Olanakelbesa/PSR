@@ -18,12 +18,19 @@ import {
   updateOrganizationType,
   patchOrganizationType,
   deleteOrganizationType,
+  getUnitsList,
+  createUnit,
+  updateUnit,
+  deleteUnit,
   type Organization,
   type OrganizationType,
+  type Unit,
   type CreateOrganizationInput,
   type UpdateOrganizationInput,
   type CreateOrganizationTypeInput,
   type UpdateOrganizationTypeInput,
+  type CreateUnitInput,
+  type UpdateUnitInput,
 } from "@/api/services/organizations.service";
 
 // Long stale time: reference data rarely changes
@@ -243,6 +250,97 @@ export function useDeleteOrganizationType() {
       queryClient.invalidateQueries({
         queryKey: organizationTypeKeys.lists(),
       });
+    },
+  });
+}
+
+export function useUpdateOrganizationById() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string | number; data: UpdateOrganizationInput }) =>
+      updateOrganization(id, data),
+    onSuccess: (updatedOrg, { id }) => {
+      queryClient.setQueryData(organizationKeys.detail(id), updatedOrg);
+      queryClient.invalidateQueries({ queryKey: organizationKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["reference", "organizations"] });
+    },
+  });
+}
+
+export function useUpdateOrganizationTypeById() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string | number; data: UpdateOrganizationTypeInput }) =>
+      updateOrganizationType(id, data),
+    onSuccess: (updatedType, { id }) => {
+      queryClient.setQueryData(organizationTypeKeys.detail(id), updatedType);
+      queryClient.invalidateQueries({ queryKey: organizationTypeKeys.lists() });
+    },
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ─── UNITS: QUERIES & MUTATIONS ────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export const unitKeys = {
+  all: ["units"] as const,
+  lists: () => [...unitKeys.all, "list"] as const,
+  list: (params?: Record<string, unknown>) => [...unitKeys.lists(), params ?? {}] as const,
+};
+
+export function useUnitsList(params?: {
+  search?: string;
+  limit?: number;
+  page?: number;
+  organization?: string | number;
+}) {
+  return useQuery({
+    queryKey: unitKeys.list(params ?? {}),
+    queryFn: () => getUnitsList(params),
+    staleTime: REFERENCE_STALE_TIME,
+  });
+}
+
+export function useCreateUnit() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: CreateUnitInput) => createUnit(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: unitKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ["units"] });
+      queryClient.invalidateQueries({ queryKey: ["reference", "units"] });
+    },
+  });
+}
+
+export function useUpdateUnit() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string | number; data: UpdateUnitInput }) =>
+      updateUnit(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: unitKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ["units"] });
+      queryClient.invalidateQueries({ queryKey: ["reference", "units"] });
+    },
+  });
+}
+
+export function useDeleteUnit() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string | number) => deleteUnit(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: unitKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: ["units"] });
+      queryClient.invalidateQueries({ queryKey: ["reference", "units"] });
     },
   });
 }

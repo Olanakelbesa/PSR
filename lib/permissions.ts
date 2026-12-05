@@ -319,6 +319,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     permissions: [PERMISSIONS.SETTING_VIEW_ORGANIZATION],
   },
   {
+    prefix: "/settings/organizations",
+    permissions: [PERMISSIONS.SETTING_VIEW_ORGANIZATION, ...PERMISSION_GROUPS.SETTINGS_ACCESS],
+  },
+  {
     prefix: "/settings/access-control",
     permissions: PERMISSION_GROUPS.USER_MANAGEMENT,
   },
