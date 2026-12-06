@@ -59,6 +59,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const requiredPermissions = getRequiredPermissionsForRoute(pathname);
   const isForbidden =
     !!requiredPermissions &&
+    requiredPermissions.length > 0 &&
     !permissionsLoading &&
     !hasAny(requiredPermissions);
 
@@ -81,4 +82,4 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </SidebarInset>
     </SidebarProvider>
   );
-}
+}

@@ -22,6 +22,7 @@ import {
   FileEdit,
   ExternalLink,
   UserCheck,
+  Library,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -272,6 +273,9 @@ export default function DraftDetailPage() {
       submittedById: rawDraft.submittedBy?.id ?? null,
       conceptNoteId: originalConceptNoteId,
       conceptNoteLabel: originalConceptLabel,
+      isRegisteredInRepository: Boolean(rawDraft.isRegisteredInRepository),
+      registeredPolicyId: rawDraft.registeredPolicyId ?? null,
+      hasActiveRepositoryApplication: Boolean(rawDraft.hasActiveRepositoryApplication),
       conceptNoteTitle: rawDraft.conceptNote?.title || rawDraft.concept_note?.title || "",
       conceptNoteFile: rawDraft.conceptNote?.file || rawDraft.concept_note?.file || null,
       conceptNoteVersion: rawDraft.conceptNote?.version_number || rawDraft.concept_note?.versionNumber || "",
@@ -421,6 +425,27 @@ export default function DraftDetailPage() {
               <Link href={`/policies/drafts/my-drafts/${draft.id}/edit`}>
                 <RefreshCw className="h-4 w-4" />
                 <span>Resubmit Draft</span>
+              </Link>
+            </Button>
+          )}
+
+          {(draft.status === "psr_approved" || draft.status === "approved") &&
+            isOwner &&
+            !draft.isRegisteredInRepository &&
+            !draft.hasActiveRepositoryApplication && (
+              <Button asChild size="sm" className="rounded-xl h-9 gap-1.5 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap shrink-0">
+                <Link href={`/policies/repository/applications/create?draftId=${draft.id}`}>
+                  <Library className="h-4 w-4" />
+                  <span>Apply for Repository</span>
+                </Link>
+              </Button>
+            )}
+
+          {draft.isRegisteredInRepository && draft.registeredPolicyId && (
+            <Button asChild variant="outline" size="sm" className="rounded-xl h-9 gap-1.5 shadow-2xs whitespace-nowrap shrink-0">
+              <Link href={`/policies/repository/${draft.registeredPolicyId}`}>
+                <Library className="h-4 w-4" />
+                <span>View in Repository</span>
               </Link>
             </Button>
           )}

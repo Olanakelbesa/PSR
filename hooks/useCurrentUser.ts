@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
+import { tokenStorage } from "@/api/client";
 import {
   getCurrentUser,
   type CurrentUser,
@@ -10,16 +12,35 @@ import type { PermissionValue } from "@/lib/permissions";
 
 export const currentUserKeys = {
   all: ["currentUser"] as const,
+  byUser: (userId?: string | null) =>
+    ["currentUser", userId ?? "anonymous"] as const,
 };
 
 const EMPTY_PERMISSIONS: readonly string[] = [];
 
 export function useCurrentUser() {
+  const { data: session, status } = useSession();
+  const sessionUserId = session?.user?.id ?? null;
+  const isAuthenticated =
+    status === "authenticated" &&
+    !!session?.backendToken &&
+    session.error !== "RefreshTokenError";
+
   const query = useQuery({
-    queryKey: currentUserKeys.all,
-    queryFn: getCurrentUser,
-    staleTime: 1000 * 60 * 5,
-    refetchOnWindowFocus: false,
+    queryKey: currentUserKeys.byUser(sessionUserId),
+    queryFn: async () => {
+      if (session?.backendToken) {
+        tokenStorage.set(session.backendToken);
+      }
+      if (session?.backendRefreshToken) {
+        tokenStorage.setRefresh(session.backendRefreshToken);
+      }
+      return getCurrentUser();
+    },
+    enabled: isAuthenticated,
+    staleTime: 1000 * 30,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   });
 
   const user = query.data ?? null;
@@ -57,7 +78,7 @@ export function useCurrentUser() {
     hasPermission,
     hasAny,
     hasAll,
-    isLoading: query.isLoading,
+    isLoading: status === "loading" || (isAuthenticated && query.isLoading),
     isError: query.isError,
     error: query.error,
     refetch: query.refetch,

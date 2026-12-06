@@ -60,10 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { ConfirmDialog } from "@/components/shared";
 import { ConceptNoteAttachmentViewer } from "@/components/policies/concept-notes/concept-note-attachment-viewer";
-import { PublishVersionDialog } from "@/components/policies/repository/publish-version-dialog";
 import { cn } from "@/lib/utils";
 import {
   downloadRemoteFile,
@@ -76,14 +73,8 @@ import {
   mapPolicyRepositoryDetail,
   usePolicyRepositoryDetail,
   useRecordPolicyDownload,
-  useDeleteRegisteredPolicy,
-  useRevertPolicyVersion,
-  useTogglePolicyVersionVisibility,
-  useTogglePolicyPublishStatus,
   type PolicyRepositoryViewModel,
 } from "@/lib/queries/policy-repository";
-import { PERMISSIONS } from "@/lib/permissions";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   getDocumentFeedbacks,
   type DocumentFeedbackItem,
@@ -200,36 +191,12 @@ export default function RegisteredPolicyDetailPage() {
 
   const { data: rawData, isLoading, isError } = usePolicyRepositoryDetail(id);
   const recordDownload = useRecordPolicyDownload();
-  const deleteMutation = useDeleteRegisteredPolicy();
-  const revertMutation = useRevertPolicyVersion(id);
-  const { user } = useCurrentUser();
-
-  const canDelete = Boolean(
-    user?.is_superuser ||
-    user?.role === "admin" ||
-    user?.permissions?.includes(PERMISSIONS.POLICY_DELETE_REPOSITORY) ||
-    user?.permissions?.includes(PERMISSIONS.POLICY_DELETE),
-  );
-  const canPublishVersion = Boolean(
-    user?.is_superuser ||
-    user?.role === "admin" ||
-    user?.permissions?.includes(PERMISSIONS.POLICY_ADD_REPOSITORY) ||
-    user?.permissions?.includes(PERMISSIONS.POLICY_PSR_DECISION) ||
-    user?.permissions?.includes("policy_repository.change_registeredpolicy") ||
-    Boolean(user),
-  );
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showPublishVersionDialog, setShowPublishVersionDialog] = useState(false);
-  const [revertTargetVersion, setRevertTargetVersion] = useState<any | null>(null);
   const [selectedPreviewVersionIndex, setSelectedPreviewVersionIndex] = useState<number | null>(null);
   const [showArchivedVersions, setShowArchivedVersions] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState("overview");
-
-  const toggleVisibilityMutation = useTogglePolicyVersionVisibility(id);
-  const togglePublishMutation = useTogglePolicyPublishStatus(id);
 
   // Reader Feedbacks State
   const [feedbacks, setFeedbacks] = useState<DocumentFeedbackItem[]>([]);
@@ -311,38 +278,6 @@ export default function RegisteredPolicyDetailPage() {
       setIsDownloading(false);
     }
   }, [policy, id, recordDownload]);
-
-  const handleDelete = useCallback(async () => {
-    if (!id) return;
-    try {
-      await deleteMutation.mutateAsync(id);
-      toast.success("Policy deleted successfully.");
-      router.push("/policies/repository");
-    } catch {
-      toast.error("Failed to delete policy.");
-    }
-  }, [id, deleteMutation, router]);
-
-  const handleRevert = useCallback(async () => {
-    if (!revertTargetVersion) return;
-    if (!revertTargetVersion.id) {
-      toast.error(
-        "This version is a pre-registration draft revision. Use 'Publish New Version' to release it as a new edition.",
-      );
-      setRevertTargetVersion(null);
-      return;
-    }
-    try {
-      await revertMutation.mutateAsync(revertTargetVersion.id);
-      toast.success(
-        `Successfully restored Version ${formatVersionBadge(revertTargetVersion.version)} as the active policy!`,
-      );
-      setRevertTargetVersion(null);
-      setSelectedPreviewVersionIndex(null);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to restore version.");
-    }
-  }, [revertTargetVersion, revertMutation]);
 
   if (isLoading) {
     return <LoadingState />;
@@ -466,29 +401,6 @@ export default function RegisteredPolicyDetailPage() {
               Back
             </Link>
           </Button>
-
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="rounded-xl h-9 gap-1.5 shadow-2xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <Link href={`/policies/repository/${policy.id}/edit`}>
-              <Pencil className="h-4 w-4" />
-              <span>Edit Registry</span>
-            </Link>
-          </Button>
-
-          {canPublishVersion && (
-            <Button
-              size="sm"
-              onClick={() => setShowPublishVersionDialog(true)}
-              className="rounded-xl h-9 gap-1.5 shadow-xs font-semibold whitespace-nowrap shrink-0 bg-primary text-white"
-            >
-              <GitBranch className="h-4 w-4" />
-              <span>Publish New Version</span>
-            </Button>
-          )}
 
           {hasDocument && (
             <Button
@@ -793,16 +705,6 @@ export default function RegisteredPolicyDetailPage() {
                         </span>
                       </Button>
                     )}
-                    {canPublishVersion && (
-                      <Button
-                        size="sm"
-                        onClick={() => setShowPublishVersionDialog(true)}
-                        className="h-7 text-xs font-semibold rounded-lg gap-1.5 bg-primary text-white shadow-2xs"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Publish New Version</span>
-                      </Button>
-                    )}
                   </div>
                 </CardHeader>
                 <CardContent className="p-6">
@@ -904,29 +806,6 @@ export default function RegisteredPolicyDetailPage() {
                                     >
                                       {ver.isSearchable ? "Visible in Search" : "Hidden in Search"}
                                     </Badge>
-                                    {canPublishVersion && ver.id && (
-                                      <Switch
-                                        checked={Boolean(ver.isSearchable)}
-                                        disabled={toggleVisibilityMutation.isPending}
-                                        onCheckedChange={(checked) => {
-                                          toggleVisibilityMutation.mutate(
-                                            { versionId: ver.id, isSearchable: checked },
-                                            {
-                                              onSuccess: () => {
-                                                toast.success(
-                                                  checked
-                                                    ? `Version ${formatVersionBadge(ver.version)} is now visible in public search results.`
-                                                    : `Version ${formatVersionBadge(ver.version)} is now hidden from public search results.`
-                                                );
-                                              },
-                                              onError: (err: any) => {
-                                                toast.error(err?.message || "Failed to update version visibility.");
-                                              },
-                                            }
-                                          );
-                                        }}
-                                      />
-                                    )}
                                   </div>
                                 </div>
                               )}
@@ -943,17 +822,6 @@ export default function RegisteredPolicyDetailPage() {
                                 </div>
 
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  {!isCurrent && canPublishVersion && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 text-xs font-semibold rounded-lg gap-1.5 shadow-2xs border-amber-300/80 bg-amber-50/70 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 cursor-pointer"
-                                      onClick={() => setRevertTargetVersion(ver)}
-                                    >
-                                      <RotateCcw className="h-3 w-3 text-amber-600" />
-                                      Restore this Version
-                                    </Button>
-                                  )}
                                   {fileUrl && (
                                     <>
                                       <Button
@@ -1022,31 +890,6 @@ export default function RegisteredPolicyDetailPage() {
                 >
                   {policy.publishStatus ? "Published" : "Unpublished"}
                 </Badge>
-                {canPublishVersion && (
-                  <Switch
-                    checked={Boolean(policy.publishStatus)}
-                    disabled={togglePublishMutation.isPending}
-                    onCheckedChange={(checked) => {
-                      togglePublishMutation.mutate(
-                        { publishStatus: checked },
-                        {
-                          onSuccess: () => {
-                            toast.success(
-                              checked
-                                ? "Policy document is now published and live in the official registry."
-                                : "Policy document has been unpublished from the public registry."
-                            );
-                          },
-                          onError: (err: any) => {
-                            toast.error(
-                              err?.message || "Failed to update policy publication status."
-                            );
-                          },
-                        }
-                      );
-                    }}
-                  />
-                )}
               </div>
             </CardHeader>
             <CardContent className="p-5 space-y-4">
@@ -1139,53 +982,8 @@ export default function RegisteredPolicyDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Delete Action under Registry Details */}
-          {canDelete && (
-            <div className="pt-1">
-              <Button
-                size="sm"
-                variant="outline"
-                className="w-full justify-center h-9 text-xs font-semibold rounded-xl gap-1.5 shadow-2xs border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:hover:bg-red-950/30 cursor-pointer transition-colors"
-                onClick={() => setShowDeleteDialog(true)}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete Policy Entry</span>
-              </Button>
-            </div>
-          )}
         </aside>
       </div>
-
-      <ConfirmDialog
-        open={showDeleteDialog}
-        onOpenChange={setShowDeleteDialog}
-        title="Delete registered policy"
-        description={`Are you sure you want to delete "${policy.title}"? The source draft will be reactivated and can be re-registered.`}
-        confirmLabel="Delete"
-        variant="danger"
-        loading={deleteMutation.isPending}
-        onConfirm={handleDelete}
-      />
-
-      <PublishVersionDialog
-        open={showPublishVersionDialog}
-        onOpenChange={setShowPublishVersionDialog}
-        policyId={policy.id}
-        currentVersionCode={policy.versionCode}
-        currentSerialNumber={policy.serialNumber}
-        policyTitle={policy.title}
-      />
-
-      <ConfirmDialog
-        open={Boolean(revertTargetVersion)}
-        onOpenChange={(open) => !open && setRevertTargetVersion(null)}
-        title="Restore Policy Version"
-        description={`Are you sure you want to restore Version ${formatVersionBadge(revertTargetVersion?.version)} as the active official policy? The current active version (${formatVersionBadge(policy.versionCode)}) will be archived and Version ${formatVersionBadge(revertTargetVersion?.version)} will become active across the repository and search engine.`}
-        confirmLabel="Restore Version"
-        variant="warning"
-        loading={revertMutation.isPending}
-        onConfirm={handleRevert}
-      />
     </PageContainer>
   );
 }

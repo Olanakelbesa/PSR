@@ -67,7 +67,14 @@ export const PERMISSIONS = {
   // ─── Policy — Repository ─────────────────────────────────────────────────────
   POLICY_VIEW_REPOSITORY: "policy_repository.view_registeredpolicy",
   POLICY_ADD_REPOSITORY: "policy_repository.add_registeredpolicy",
+  POLICY_CHANGE_REPOSITORY: "policy_repository.change_registeredpolicy",
   POLICY_DELETE_REPOSITORY: "policy_repository.delete_registeredpolicy",
+  POLICY_ADD_REPOSITORY_VERSION: "policy_repository.add_registeredpolicyversion",
+  POLICY_CHANGE_REPOSITORY_VERSION: "policy_repository.change_registeredpolicyversion",
+  POLICY_VIEW_REPOSITORY_APPLICATION: "policy_repository.view_repositoryapplication",
+  POLICY_ADD_REPOSITORY_APPLICATION: "policy_repository.add_repositoryapplication",
+  POLICY_CHANGE_REPOSITORY_APPLICATION: "policy_repository.change_repositoryapplication",
+  POLICY_DELETE_REPOSITORY_APPLICATION: "policy_repository.delete_repositoryapplication",
 
   // ─── Research — Proposals ────────────────────────────────────────────────────
   RESEARCH_VIEW_PROPOSAL: "research_proposals.view_proposal",
@@ -231,6 +238,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
 
   // Policies - Repository
   {
+    prefix: "/policies/repository/manage-applications",
+    permissions: [
+      PERMISSIONS.POLICY_ADD_REPOSITORY,
+      PERMISSIONS.POLICY_CHANGE_REPOSITORY_APPLICATION,
+      PERMISSIONS.POLICY_PSR_DECISION,
+    ],
+  },
+  {
+    prefix: "/policies/repository/applications",
+    permissions: [],
+  },
+  {
     prefix: "/policies/repository",
     permissions: [PERMISSIONS.POLICY_VIEW_REPOSITORY],
   },
@@ -353,7 +372,7 @@ export function getRequiredPermissionsForRoute(
 ): readonly PermissionValue[] | null {
   for (const rule of ROUTE_PERMISSIONS) {
     if (pathname === rule.prefix || pathname.startsWith(rule.prefix + "/")) {
-      return rule.permissions;
+      return rule.permissions.length > 0 ? rule.permissions : null;
     }
   }
   return null;

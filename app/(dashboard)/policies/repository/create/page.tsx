@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StyledDatePicker } from "@/components/ui/date-picker";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -39,7 +40,7 @@ import { PageContainer } from "@/components/layout";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { usePolicyDraftsManage } from "@/lib/queries/policy-drafts";
+import { useReadyForRegistrationDrafts } from "@/lib/queries/policy-repository";
 import { useRegisterPolicy } from "@/lib/queries/policy-repository";
 import { useIssueTypes, useClassifications } from "@/hooks/useReference";
 import { MAX_FILE_SIZE_MB } from "@/lib/constants";
@@ -75,13 +76,11 @@ export default function CreateRepositoryEntryPage() {
     operationalPeriod: "",
     accessLevel: "",
     description: "",
-    publishNow: false,
+    publishNow: true,
   });
 
-  const { data: approvedDraftsResponse, isLoading: isLoadingDrafts } = usePolicyDraftsManage({
-    current_status: "psr_approved",
-    limit: 100,
-  });
+  const { data: approvedDraftsResponse, isLoading: isLoadingDrafts } =
+    useReadyForRegistrationDrafts();
 
   const approvedDrafts = approvedDraftsResponse?.data || [];
   const registerMutation = useRegisterPolicy();
@@ -104,6 +103,19 @@ export default function CreateRepositoryEntryPage() {
       }));
     }
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined" || approvedDrafts.length === 0 || form.sourceDraft) {
+      return;
+    }
+    const draftIdParam = new URLSearchParams(window.location.search).get("draftId");
+    if (draftIdParam) {
+      const match = approvedDrafts.find((d) => String(d.id) === draftIdParam);
+      if (match) {
+        handleDraftSelect(draftIdParam);
+      }
+    }
+  }, [approvedDrafts, form.sourceDraft]);
 
   function set(field: string, value: string | boolean) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -621,6 +633,24 @@ export default function CreateRepositoryEntryPage() {
                   </button>
                 );
               })}
+              <div className="sm:col-span-2 flex items-center justify-between gap-4 rounded-xl border bg-muted/20 p-4 mt-1">
+                <div className="space-y-0.5">
+                  <Label
+                    htmlFor="publish-now-switch"
+                    className="text-sm font-semibold cursor-pointer"
+                  >
+                    Publish immediately after registration
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Enable to make this policy immediately live in the Policy Repository (`Published`), or turn off to stage it as `Unpublished`.
+                  </p>
+                </div>
+                <Switch
+                  id="publish-now-switch"
+                  checked={form.publishNow}
+                  onCheckedChange={(checked) => set("publishNow", checked)}
+                />
+              </div>
             </CardContent>
           </Card>
         </div>

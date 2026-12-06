@@ -10,6 +10,16 @@
 //   import { API_ENDPOINTS } from "@/api/endpoints";
 //   apiClient.get(API_ENDPOINTS.CONCEPT_NOTES.LIST)
 
+export const REPOSITORY_APPLICATIONS_ENDPOINTS = {
+  LIST: "/v1/repository-applications/",
+  MANAGE: "/v1/repository-applications/manage/",
+  DETAIL: (id: string | number) => `/v1/repository-applications/${id}/`,
+  CREATE: "/v1/repository-applications/",
+  RESUBMIT: (id: string | number) => `/v1/repository-applications/${id}/resubmit/`,
+  DELETE: (id: string | number) => `/v1/repository-applications/${id}/`,
+  DECISION: (id: string | number) => `/v1/repository-applications/${id}/decision/`,
+} as const;
+
 export const API_ENDPOINTS = {
   // ── Auth ──────────────────────────────────────────────────────────────────
   AUTH: {
@@ -154,7 +164,8 @@ export const API_ENDPOINTS = {
   },
 
   POLICY_REPOSITORY: {
-    LIST: "/v1/policy-repository",
+    LIST: "/v1/policy-repository/",
+    READY_DRAFTS: "/v1/policy-repository/ready-drafts/",
     DETAIL: (id: string | number) => `/v1/policy-repository/${id}/`,
     UPDATE: (id: string | number) => `/v1/policy-repository/${id}/`,
     DELETE: (id: string | number) => `/v1/policy-repository/${id}/`,
@@ -167,6 +178,8 @@ export const API_ENDPOINTS = {
       `/v1/policy-repository/${id}/versions/${versionId}/toggle-visibility/`,
     TOGGLE_PUBLISH: (id: string | number) => `/v1/policy-repository/${id}/toggle-publish/`,
   },
+
+  REPOSITORY_APPLICATIONS: REPOSITORY_APPLICATIONS_ENDPOINTS,
 
   // ── Calls for Proposals ───────────────────────────────────────────────────
   CALLS: {
